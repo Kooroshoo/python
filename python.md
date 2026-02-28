@@ -1,7 +1,7 @@
 ---
 title: Python
 date: 2020-12-23 18:41:20
-background: bg-[#436b97]
+background: bg-[#3776AB]
 tags:
   - script
   - interpret

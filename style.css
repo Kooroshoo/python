@@ -123,6 +123,7 @@ table { border-collapse: collapse; font-size: .93rem; }
 th, td { padding: .55rem 1.4rem .55rem 1rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-weight: 600; background: #fafafa; color: #3a3a3a; }
 tr:last-child td { border-bottom: 0; }
+td:first-child { white-space: nowrap; }
 
 /* Task-list checkboxes */
 .content li.task-item { list-style: none; margin-left: -1.4rem; }

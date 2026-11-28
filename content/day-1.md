@@ -1,22 +1,21 @@
 # Data structures
 
-Most interview problems are a dict, set, queue or heap in disguise. Learn these and what they cost.
+Pick the right structure and most problems solve themselves.
 
 ## Overview
 
-| Structure | Use for | Cost | Watch out |
-|---|---|---|---|
-| `list` | Ordered items | append O(1), `in` O(n) | `pop(0)` is O(n) |
-| `dict` | Lookup by key | get, set, `in` O(1) | `d[k]` raises `KeyError`, `d.get(k)` doesn't |
-| `set` | Unique items, fast `in` | add, `in` O(1) | Unordered |
-| `deque` | FIFO queue | append, popleft O(1) | — |
-| `heapq` | Priority queue | push, pop O(log n) | Min-heap: push `-priority` for max |
-| `Counter` / `defaultdict` | Counting / grouping | O(n) to build | `most_common()` returns a list of tuples |
-| `@dataclass` | Data objects | — | Use `field(default_factory=list)` |
+| Structure | Use for | Big-O |
+|---|---|---|
+| `list` | Ordered items | O(1): `add` `remove` at end · O(n): `search` |
+| `set` | Unique items | O(1): `add` `remove` `search` |
+| `dict` | Lookup by key | O(1): `add` `remove` `search` |
+| `deque` | Queue | O(1): `add` `remove` at both ends · O(n): `search` |
+| `heapq` | Priority queue | O(log n): `add` `remove` · O(n): `search` |
+| `dataclass` | Data objects | — |
 
 **Skip:** linked lists, tries, segment trees.
 
-## The core containers
+## In depth
 
 ### list and tuple
 
@@ -48,50 +47,6 @@ print(by_priority)        # highest priority first
 result = tasks.sort(key=lambda t: t[1])
 print(result)             # None, a very common bug
 print(tasks)              # sorted in place
-```
-
-### dict
-
-A `dict` maps keys to values with O(1) average lookup. It is the most used data structure in interviews: lookups by ID, counting, grouping, caching.
-
-```python
-robots = {"R1": (0, 0), "R2": (5, 5)}
-
-robots["R3"] = (9, 1)               # add or overwrite
-print(robots["R1"])                 # KeyError if missing
-print(robots.get("R9"))             # None instead of KeyError
-print(robots.get("R9", (0, 0)))     # with a default
-
-for robot_id, pos in robots.items():
-    print(robot_id, pos)
-
-print("R2" in robots)               # O(1) key check
-```
-
-Grouping with a plain dict, the pattern from the screenshot:
-
-```python
-tasks = [(1, "north"), (2, "south"), (3, "north"), (4, "east"), (5, "south")]
-
-groups = {}
-for task_id, zone in tasks:
-    if zone not in groups:
-        groups[zone] = []
-    groups[zone].append(task_id)
-
-print(groups)
-```
-
-Dict keys (and set items) must be **hashable**: `str`, `int`, `float`, `bool`, `None` and tuples of hashable values. Lists, dicts and sets can't be keys because they can change.
-
-```python
-grid = {(0, 0): "dock", (1, 2): "shelf"}   # tuple keys are fine
-print(grid[(1, 2)])
-
-try:
-    bad = {[1, 2]: "value"}
-except TypeError as e:
-    print("TypeError:", e)
 ```
 
 ### set
@@ -130,7 +85,67 @@ hits = sum(1 for x in range(0, 20_000, 7) if x in as_set)
 print(f"set:  {time.perf_counter() - start:.4f}s")
 ```
 
-## The collections toolkit
+### dict
+
+A `dict` maps keys to values with O(1) average lookup. It is the most used data structure in interviews: lookups by ID, counting, grouping, caching.
+
+```python
+robots = {"R1": (0, 0), "R2": (5, 5)}
+
+robots["R3"] = (9, 1)               # add or overwrite
+print(robots["R1"])                 # KeyError if missing
+print(robots.get("R9"))             # None instead of KeyError
+print(robots.get("R9", (0, 0)))     # with a default
+
+for robot_id, pos in robots.items():
+    print(robot_id, pos)
+
+print("R2" in robots)               # O(1) key check
+```
+
+Grouping with a plain dict:
+
+```python
+tasks = [(1, "north"), (2, "south"), (3, "north"), (4, "east"), (5, "south")]
+
+groups = {}
+for task_id, zone in tasks:
+    if zone not in groups:
+        groups[zone] = []
+    groups[zone].append(task_id)
+
+print(groups)
+```
+
+Dict keys (and set items) must be **hashable**: `str`, `int`, `float`, `bool`, `None` and tuples of hashable values. Lists, dicts and sets can't be keys because they can change.
+
+```python
+grid = {(0, 0): "dock", (1, 2): "shelf"}   # tuple keys are fine
+print(grid[(1, 2)])
+
+try:
+    bad = {[1, 2]: "value"}
+except TypeError as e:
+    print("TypeError:", e)
+```
+
+**`defaultdict` and `Counter`** are dicts with shortcuts. `defaultdict(list)` creates a missing key's value for you, so grouping takes one line. `Counter` counts things.
+
+```python
+from collections import Counter, defaultdict
+
+groups = defaultdict(list)
+for name in ["Ana", "Ben", "Alex"]:
+    groups[name[0]].append(name)
+print(dict(groups))              # {'A': ['Ana', 'Alex'], 'B': ['Ben']}
+
+votes = ["A", "B", "A", "C", "A", "B"]
+counts = Counter(votes)
+print(counts)                    # Counter({'A': 3, 'B': 2, 'C': 1})
+print(counts.most_common(1))     # [('A', 3)], a list of tuples
+winner, n = counts.most_common(1)[0]
+print(winner, n)
+```
 
 ### deque: FIFO queue
 
@@ -193,26 +208,6 @@ while heap:
 | `heappush` / `heappop` | O(log n) |
 | `heapify(list)` | O(n) |
 | Peek smallest `heap[0]` | O(1) |
-
-### Counter and defaultdict
-
-`Counter` counts things. `defaultdict(list)` creates a missing key's value for you, so grouping takes one line.
-
-```python
-from collections import Counter, defaultdict
-
-votes = ["A", "B", "A", "C", "A", "B"]
-counts = Counter(votes)
-print(counts)                    # Counter({'A': 3, 'B': 2, 'C': 1})
-print(counts.most_common(1))     # [('A', 3)], a list of tuples
-winner, n = counts.most_common(1)[0]
-print(winner, n)
-
-groups = defaultdict(list)
-for name in ["Ana", "Ben", "Alex"]:
-    groups[name[0]].append(name)
-print(dict(groups))              # {'A': ['Ana', 'Alex'], 'B': ['Ben']}
-```
 
 ### dataclass
 

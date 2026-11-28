@@ -93,6 +93,46 @@ robot.busy = True    # bug: ...but never set back to False on completion
 robot.busy = False   # fix: reset when the task finishes
 ```
 
+`KeyError` from a missing dict key.
+
+```python norun
+value = settings["timeout"]          # bug: crashes if missing
+
+value = settings.get("timeout", 30)  # fix
+```
+
+Late binding: closures in a loop share the final value.
+
+```python norun
+funcs = [lambda: i for i in range(3)]     # bug: every lambda returns 2
+
+funcs = [lambda n=i: n for i in range(3)] # fix: n grabs i's value right away
+```
+
+Falsy values treated as missing.
+
+```python norun
+if not count:         # bug: also true for 0
+
+if count is None:     # fix
+```
+
+Wrong sort direction.
+
+```python norun
+sorted(nums)                  # bug: ascending, smallest first
+
+sorted(nums, reverse=True)    # fix
+```
+
+Shallow copy shares nested objects.
+
+```python norun
+new_grid = grid.copy()            # bug: rows are still shared
+
+new_grid = copy.deepcopy(grid)    # fix
+```
+
 ## Exercises
 
 ```quiz
@@ -135,6 +175,31 @@ print([f() for f in funcs])
 - `[0, 0, 0]`
 - `NameError`
 > Late binding: each lambda looks up `i` when it's called, after the loop has finished.
+
+? What does this print?
+~~~
+settings = {"timeout": 30}
+print(settings["retries"])
+~~~
+- `None`
+* `KeyError`
+- `0`
+- `30`
+> Use `.get("retries", default)` if a missing key should have a fallback instead of crashing.
+
+? Why is `if not count:` risky when `count` can be `0`?
+- It raises a `TypeError`
+* `0` is falsy, so it's treated the same as "missing"
+- It's slower than `if count is None:`
+- `not` doesn't work on numbers
+> Check `if count is None:` when zero is a valid value.
+
+? `sorted(tasks, key=lambda t: t["priority"])` should put the most urgent task first. What's wrong?
+- `sorted` doesn't accept a `key` argument
+* It sorts ascending, so the least urgent task comes first
+- `lambda` can't be used inside `key`
+- It mutates `tasks` in place
+> Add `reverse=True`, or sort by `-t["priority"]`.
 
 ? Code to find the closest robot starts with `best_distance = 0` and updates when `d < best_distance`. What happens?
 - It finds the closest robot
@@ -488,6 +553,101 @@ def same_record(a, b):
 print(same_record([1, 2], [1, 2]))
 @@ hint
 `is` checks whether it's the same object. Use `==` to compare values.
+@@@
+title: Fix: missing dict key
+kind: fix
+time: 3 min
+@@ prompt
+`get_timeout` should return the configured timeout, or `30` if it isn't set. Right now it crashes when the key is missing.
+@@ starter
+def get_timeout(settings):
+    return settings["timeout"]
+
+
+print(get_timeout({"timeout": 10}))
+print(get_timeout({}))
+@@ tests
+def test_returns_configured_value():
+    assert get_timeout({"timeout": 10}) == 10
+
+def test_returns_default_when_missing():
+    assert get_timeout({}) == 30
+@@ solution
+def get_timeout(settings):
+    return settings.get("timeout", 30)
+
+
+print(get_timeout({"timeout": 10}))
+print(get_timeout({}))
+@@ hint
+Use `.get("timeout", 30)` instead of `["timeout"]`.
+@@@
+title: Fix: falsy zero
+kind: fix
+time: 3 min
+@@ prompt
+`describe_stock` should say `"out of stock"` only when `count` is missing (`None`), not when it's `0`.
+@@ starter
+def describe_stock(count):
+    if not count:
+        return "out of stock"
+    return f"{count} in stock"
+
+
+print(describe_stock(0))
+print(describe_stock(None))
+@@ tests
+def test_zero_is_in_stock():
+    assert describe_stock(0) == "0 in stock"
+
+def test_none_is_out_of_stock():
+    assert describe_stock(None) == "out of stock"
+
+def test_positive_count():
+    assert describe_stock(5) == "5 in stock"
+@@ solution
+def describe_stock(count):
+    if count is None:
+        return "out of stock"
+    return f"{count} in stock"
+
+
+print(describe_stock(0))
+print(describe_stock(None))
+@@ hint
+Check `count is None` instead of `not count`, so `0` isn't treated as missing.
+@@@
+title: Fix: wrong sort direction
+kind: fix
+time: 3 min
+@@ prompt
+`most_urgent_first` should order tasks by priority, highest first. Right now the least urgent task comes first.
+@@ starter
+def most_urgent_first(tasks):
+    return sorted(tasks, key=lambda t: t["priority"])
+
+
+tasks = [{"id": "A", "priority": 1}, {"id": "B", "priority": 5}]
+print(most_urgent_first(tasks))
+@@ tests
+def test_highest_priority_first():
+    tasks = [{"id": "A", "priority": 1}, {"id": "B", "priority": 5}]
+    result = most_urgent_first(tasks)
+    assert [t["id"] for t in result] == ["B", "A"]
+
+def test_ties_keep_original_order():
+    tasks = [{"id": "A", "priority": 3}, {"id": "B", "priority": 3}]
+    result = most_urgent_first(tasks)
+    assert [t["id"] for t in result] == ["A", "B"]
+@@ solution
+def most_urgent_first(tasks):
+    return sorted(tasks, key=lambda t: t["priority"], reverse=True)
+
+
+tasks = [{"id": "A", "priority": 1}, {"id": "B", "priority": 5}]
+print(most_urgent_first(tasks))
+@@ hint
+Add `reverse=True` to sort highest priority first.
 ```
 
 ```drill
@@ -870,5 +1030,5 @@ def same_status(a, b):
 
 ## Recap
 
-- Learn the ten patterns above until you spot them on sight.
+- Learn the fifteen patterns above until you spot them on sight.
 - Fix order: bugs → readability → performance.

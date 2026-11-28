@@ -118,9 +118,9 @@ button:disabled { cursor: default; }
 @keyframes flash { 0% { background: #fff7cc; } 100% { background: transparent; } }
 
 /* Tables */
-.table-wrap { overflow-x: auto; margin: 1.2rem 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
-table { width: 100%; border-collapse: collapse; font-size: .93rem; }
-th, td { padding: .65rem 1rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.table-wrap { overflow-x: auto; margin: 1.2rem 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); width: fit-content; max-width: 100%; }
+table { border-collapse: collapse; font-size: .93rem; }
+th, td { padding: .55rem 1.4rem .55rem 1rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
 th { font-weight: 600; background: #fafafa; color: #3a3a3a; }
 tr:last-child td { border-bottom: 0; }
 

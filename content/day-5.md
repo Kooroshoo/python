@@ -2,7 +2,7 @@
 
 Many interviews hand you code that "mostly works" and ask you to review or fix it. The same bugs come up again and again, because interviewers plant them on purpose. If you can spot them **in seconds** and fix them **in priority order** while explaining yourself, you'll stand out.
 
-## Today at a glance
+## Overview
 
 | # | Bug | Symptom | Fix |
 |---|---|---|---|

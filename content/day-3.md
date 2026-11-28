@@ -2,7 +2,7 @@
 
 Interviewers rarely say "implement the Observer pattern". They say *"how would you make this extensible?"*, *"how would you test this?"* or *"what if we add a new robot type?"*. Patterns are your vocabulary for those answers. Learn **the problem each one solves**, then the shortest Pythonic way to write it.
 
-## Today at a glance
+## Overview
 
 | Pattern | Problem it solves | Category | Priority |
 |---|---|---|---|

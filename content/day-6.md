@@ -2,7 +2,7 @@
 
 Two things separate a "can code" candidate from a "writes good Python" candidate: **idioms** (comprehensions, generators, context managers, clean exceptions) and **testing**. Interviewers also love quick-fire concept questions between coding tasks: GIL, generators, mutability, `with`. Today covers all three.
 
-## Today at a glance
+## Overview
 
 | Topic | Know this | Typical question |
 |---|---|---|

@@ -2,7 +2,7 @@
 
 Today you combine days 1–3 into the kind of system you'll be asked to build in a 45–90 minute live-coding round. You'll build it **step by step with checks after each step**, then build it again **from scratch against a timer**. The second build is what makes it stick.
 
-## Today at a glance
+## Overview
 
 | Step | You build | Uses |
 |---|---|---|

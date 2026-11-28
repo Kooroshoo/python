@@ -1,54 +1,22 @@
 # Data structures
 
-Choosing the right container is the fastest way to look strong in a Python interview. Most "algorithm" questions are really a dictionary, a set, a queue or a heap in disguise. Learn these nine tools and the cost of their operations, and you can handle most of them.
+Most interview problems are a dict, set, queue or heap in disguise. Learn these and what they cost.
 
-## Today at a glance
+## Overview
 
-| Need | Use | Key operation cost | Interview frequency |
+| Structure | Use for | Cost | Watch out |
 |---|---|---|---|
-| Ordered items, index access | `list` | append O(1), `x in list` O(n) | Every interview |
-| Fixed record, dict key | `tuple` | hashable if its items are | Very common |
-| Look up by key, group, count | `dict` | get/set/`in` O(1) | Every interview |
-| Uniqueness, fast membership | `set` | add/`in` O(1) | Very common |
-| FIFO queue, BFS | `collections.deque` | append/popleft O(1) | Common |
-| Highest/lowest first | `heapq` | push/pop O(log n) | Common |
-| Frequencies | `collections.Counter` | build O(n) | Common |
-| Group into lists | `collections.defaultdict(list)` | O(1) per item | Common |
-| Plain data objects | `@dataclass` | — | Very common |
+| `list` | Ordered items | append O(1), `in` O(n) | `pop(0)` is O(n) |
+| `dict` | Lookup by key | get, set, `in` O(1) | `d[k]` raises `KeyError`, `d.get(k)` doesn't |
+| `set` | Unique items, fast `in` | add, `in` O(1) | Unordered |
+| `deque` | FIFO queue | append, popleft O(1) | — |
+| `heapq` | Priority queue | push, pop O(log n) | Min-heap: push `-priority` for max |
+| `Counter` / `defaultdict` | Counting / grouping | O(n) to build | `most_common()` returns a list of tuples |
+| `@dataclass` | Data objects | — | Use `field(default_factory=list)` |
 
-**Skip for now:** linked lists, tries, segment trees, `array`, `bisect` details. They rarely come up in practical Python interviews.
+**Skip:** linked lists, tries, segment trees.
 
 ## The core containers
-
-### Big-O you must know
-
-You will be asked "what's the complexity?" in almost every interview. These six rows answer most of those questions.
-
-| Operation | `list` | `dict` / `set` |
-|---|---|---|
-| Add to end / insert key | O(1) | O(1) |
-| Look up by index / key | O(1) | O(1) |
-| `x in container` | **O(n)** | **O(1)** |
-| Remove from front `pop(0)` | **O(n)** | — |
-| Remove by value / key | O(n) | O(1) |
-| Sort | O(n log n) | — |
-
-The single most useful optimisation in interviews: **replace `x in some_list` inside a loop with `x in some_set`.** That turns O(n²) into O(n).
-
-```python
-import time
-
-items = list(range(20_000))
-as_list, as_set = items, set(items)
-
-start = time.perf_counter()
-hits = sum(1 for x in range(0, 20_000, 7) if x in as_list)
-print(f"list: {time.perf_counter() - start:.4f}s")
-
-start = time.perf_counter()
-hits = sum(1 for x in range(0, 20_000, 7) if x in as_set)
-print(f"set:  {time.perf_counter() - start:.4f}s")
-```
 
 ### list and tuple
 
@@ -144,6 +112,23 @@ print(a - b)   # difference {1}
 ```
 
 Sets are unordered, so don't rely on their print order. Use `sorted(my_set)` when order matters.
+
+The single most useful optimisation in interviews: **replace `x in some_list` inside a loop with `x in some_set`.** That turns O(n²) into O(n).
+
+```python
+import time
+
+items = list(range(20_000))
+as_list, as_set = items, set(items)
+
+start = time.perf_counter()
+hits = sum(1 for x in range(0, 20_000, 7) if x in as_list)
+print(f"list: {time.perf_counter() - start:.4f}s")
+
+start = time.perf_counter()
+hits = sum(1 for x in range(0, 20_000, 7) if x in as_set)
+print(f"set:  {time.perf_counter() - start:.4f}s")
+```
 
 ## The collections toolkit
 

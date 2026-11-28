@@ -2,7 +2,7 @@
 
 Most practical interviews (take-homes, pairing, code review) are built from a handful of classes. You don't need deep OOP theory. You need to write clean classes quickly, know when to inherit and when to compose, and avoid the classic traps.
 
-## Today at a glance
+## Overview
 
 | Concept | One-line meaning | What interviewers check |
 |---|---|---|

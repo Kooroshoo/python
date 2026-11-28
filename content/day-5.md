@@ -178,6 +178,19 @@ print([f() for f in funcs])
 
 ? What does this print?
 ~~~
+checks = []
+for i in range(3):
+    checks.append(lambda: i * 10)
+print([c() for c in checks])
+~~~
+- `[0, 10, 20]`
+* `[20, 20, 20]`
+- `[0, 0, 0]`
+- `IndexError`
+> Same late-binding trap: give the lambda a default argument to capture `i` right away.
+
+? What does this print?
+~~~
 settings = {"timeout": 30}
 print(settings["retries"])
 ~~~
@@ -233,6 +246,19 @@ print(grid)
 - `[[9, 9], [0, 0]]`
 - `TypeError`
 > Both rows are the same list object. Use `[[0] * 2 for _ in range(2)]`.
+
+? What does this print?
+~~~
+original = {"tasks": [1, 2]}
+backup = original.copy()
+backup["tasks"].append(3)
+print(original["tasks"])
+~~~
+- `[1, 2]`
+* `[1, 2, 3]`
+- `KeyError`
+- `[3]`
+> `.copy()` is shallow: the top-level dict is new, but `"tasks"` still points at the same list.
 
 ? When is `is` the right comparison?
 - Comparing two strings
@@ -648,6 +674,77 @@ tasks = [{"id": "A", "priority": 1}, {"id": "B", "priority": 5}]
 print(most_urgent_first(tasks))
 @@ hint
 Add `reverse=True` to sort highest priority first.
+@@@
+title: Fix: late-binding closure
+kind: fix
+time: 4 min
+@@ prompt
+`make_multipliers` should return `n` functions where the i-th one multiplies its input by `i`. Right now they all multiply by the same, final value.
+@@ starter
+def make_multipliers(n):
+    return [lambda x: x * i for i in range(n)]
+
+
+fns = make_multipliers(3)
+print([f(10) for f in fns])
+@@ tests
+def test_each_function_uses_its_own_multiplier():
+    fns = make_multipliers(3)
+    assert [f(10) for f in fns] == [0, 10, 20]
+
+def test_single_multiplier():
+    fns = make_multipliers(1)
+    assert fns[0](5) == 0
+@@ solution
+def make_multipliers(n):
+    return [lambda x, i=i: x * i for i in range(n)]
+
+
+fns = make_multipliers(3)
+print([f(10) for f in fns])
+@@ hint
+Give the lambda a default argument `i=i` so it captures the value right away, not when it's called later.
+@@@
+title: Fix: shallow copy
+kind: fix
+time: 4 min
+@@ prompt
+`clone_config` should return a fully independent copy: changing the copy's `tags` list must not affect the original.
+@@ starter
+def clone_config(config):
+    return config.copy()
+
+
+base = {"name": "robot", "tags": ["idle"]}
+clone = clone_config(base)
+clone["tags"].append("charging")
+print(base["tags"])
+@@ tests
+def test_nested_list_is_independent():
+    base = {"name": "robot", "tags": ["idle"]}
+    clone = clone_config(base)
+    clone["tags"].append("charging")
+    assert base["tags"] == ["idle"]
+
+def test_top_level_is_independent():
+    base = {"name": "robot", "tags": ["idle"]}
+    clone = clone_config(base)
+    clone["name"] = "other"
+    assert base["name"] == "robot"
+@@ solution
+import copy
+
+
+def clone_config(config):
+    return copy.deepcopy(config)
+
+
+base = {"name": "robot", "tags": ["idle"]}
+clone = clone_config(base)
+clone["tags"].append("charging")
+print(base["tags"])
+@@ hint
+`.copy()` only copies the top level. Use `copy.deepcopy()` so nested lists/dicts aren't shared.
 ```
 
 ```drill

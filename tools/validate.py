@@ -12,7 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "js"))
 import harness  # noqa: E402
 
-FENCE = re.compile(r"^```(exercise|quiz)\s*\n(.*?)^```\s*$", re.S | re.M)
+FENCE = re.compile(r"^```(exercise|quiz|drill)\s*\n(.*?)^```\s*$", re.S | re.M)
 
 
 def sections(text):
@@ -57,11 +57,28 @@ def check_quiz(where, body):
     return f"{where} :: quiz ({len(blocks)} questions)", problems
 
 
+def check_drill(where, body):
+    body = re.sub(r"^@@\s*title\s+.*\n", "", body)
+    chunks = [c.strip("\n") for c in re.split(r"^@@@\s*$", body, flags=re.M) if c.strip()]
+    results = []
+    for chunk in chunks:
+        name, problems = check_exercise(where, chunk)
+        results.append((f"{where} :: drill :: {name.split('::', 1)[1].strip()}", problems))
+    return results
+
+
 def main():
     failed = 0
     for path in sorted((ROOT / "content").glob("*.md")):
         for m in FENCE.finditer(path.read_text(encoding="utf-8")):
             kind, body = m.groups()
+            if kind == "drill":
+                for name, problems in check_drill(path.name, body):
+                    print(("FAIL " if problems else "ok   ") + name)
+                    for p in problems:
+                        print("     " + p.replace("\n", "\n     "))
+                    failed += bool(problems)
+                continue
             name, problems = (check_exercise if kind == "exercise" else check_quiz)(path.name, body)
             print(("FAIL " if problems else "ok   ") + name)
             for p in problems:

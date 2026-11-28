@@ -8,7 +8,7 @@ const PAGES = [
     { slug: 'day-2', file: 'content/day-2.md', day: 2, nav: 'OOP', time: '~2.5 h', blurb: 'Classes, inheritance, properties, ABCs, dunder methods, composition.' },
     { slug: 'day-3', file: 'content/day-3.md', day: 3, nav: 'Design patterns', time: '~2.5 h', blurb: 'Strategy, Factory, Observer, Decorator, DI, Adapter, State, Singleton.' },
     { slug: 'day-4', file: 'content/day-4.md', day: 4, nav: 'Build a system', time: '~3 h', blurb: 'Build a warehouse task manager step by step, then from scratch.' },
-    { slug: 'day-5', file: 'content/day-5.md', day: 5, nav: 'Bugs & code review', time: '~2.5 h', blurb: 'The 15 bugs interviewers plant, and a repeatable review process.' },
+    { slug: 'day-5', file: 'content/day-5.md', day: 5, nav: 'Debugging', time: '~2.5 h', blurb: 'The 15 bugs interviewers plant, and a repeatable review process.' },
     { slug: 'day-6', file: 'content/day-6.md', day: 6, nav: 'Pythonic code & testing', time: '~2.5 h', blurb: 'Comprehensions, generators, context managers, exceptions, pytest, quick-fire Qs.' },
     { slug: 'day-7', file: 'content/day-7.md', day: 7, nav: 'Mock interview', time: '2 × 60 min', blurb: 'Timed, realistic sessions: read, prioritise, fix, test, summarise.' },
     { slug: 'cheatsheet', file: 'content/cheatsheet.md', nav: 'Python cheat sheet', ref: true },
@@ -287,25 +287,55 @@ function parseQuiz(text) {
 function buildQuiz(text, ctx) {
     const qs = parseQuiz(text);
     const quizIdx = ctx.quizCount++;
+    ctx.total += qs.length;
+    const key = qi => `quiz:${ctx.slug}:${quizIdx}:${qi}`;
+    const doneKey = qi => `${ctx.slug}:qz:${quizIdx}:${qi}`;
+    const isAnswered = qi => Store.get(key(qi)) != null;
+    const isCorrect = qi => { const c = Store.get(key(qi)); return c != null && qs[qi].options[c]?.correct; };
+
     const wrap = h('div', 'quiz');
-    const head = h('div', 'quiz-head');
     const score = h('span', 'quiz-score');
     const retry = h('button', 'text-btn', 'Retry');
     retry.type = 'button';
-    head.append(h('span', 'quiz-title', `Quiz · ${qs.length} question${qs.length > 1 ? 's' : ''}`), score, retry);
-    wrap.append(head);
-    const updateScore = () => {
-        const answered = qs.filter((_, i) => Store.get(`quiz:${ctx.slug}:${quizIdx}:${i}`) != null).length;
-        const correct = qs.filter((q, i) => q.options[Store.get(`quiz:${ctx.slug}:${quizIdx}:${i}`)]?.correct).length;
+    const count = h('span', 'quiz-count');
+    const head = h('div', 'quiz-head', '');
+    head.append(h('span', 'quiz-title', 'Quiz'), count, score, retry);
+
+    const dots = h('div', 'quiz-dots');
+    const dotEls = qs.map((_, qi) => {
+        const d = h('button', 'quiz-dot');
+        d.type = 'button';
+        d.title = `Question ${qi + 1} of ${qs.length}`;
+        d.onclick = () => show(qi);
+        dots.append(d);
+        return d;
+    });
+
+    const body = h('div', 'quiz-body');
+    const prevBtn = h('button', 'pill-btn ghost', '← Previous');
+    const nextBtn = h('button', 'pill-btn', 'Next →');
+    prevBtn.type = nextBtn.type = 'button';
+    const nav = h('div', 'quiz-nav', '');
+    nav.append(prevBtn, nextBtn);
+    wrap.append(head, dots, body, nav);
+
+    const updateHeader = () => {
+        const answered = qs.filter((_, i) => isAnswered(i)).length;
+        const correct = qs.filter((_, i) => isCorrect(i)).length;
         score.textContent = answered ? `${correct}/${qs.length} correct` : '';
         retry.hidden = !answered;
+        dotEls.forEach((d, i) => {
+            d.classList.toggle('done', isAnswered(i));
+            d.classList.toggle('correct', isCorrect(i));
+            d.classList.toggle('wrong', isAnswered(i) && !isCorrect(i));
+        });
     };
-    const items = qs.map((q, qi) => {
-        ctx.total++;
-        const key = `quiz:${ctx.slug}:${quizIdx}:${qi}`;
-        const doneKey = `${ctx.slug}:qz:${quizIdx}:${qi}`;
+
+    let idx = 0;
+    function renderQuestion(qi) {
+        const q = qs[qi];
         const box = h('div', 'q');
-        box.append(h('div', 'q-text', `<span class="q-num">${qi + 1}</span><div>${plainMd.parseInline(q.q)}</div>`));
+        box.append(h('div', 'q-text', plainMd.parseInline(q.q)));
         if (q.code.length) box.append(new CodeBox(q.code.join('\n'), { label: 'Python' }).el);
         const opts = h('div', 'q-options');
         const explain = h('div', 'q-explain');
@@ -314,17 +344,17 @@ function buildQuiz(text, ctx) {
             const b = h('button', 'q-opt', `<span class="q-letter">${String.fromCharCode(65 + oi)}</span><span>${plainMd.parseInline(o.text)}</span>`);
             b.type = 'button';
             b.onclick = () => {
-                if (Store.get(key) != null) return;
-                Store.set(key, oi);
-                markDone(doneKey, o.correct);
+                if (isAnswered(qi)) return;
+                Store.set(key(qi), oi);
+                markDone(doneKey(qi), o.correct);
                 paint();
-                updateScore();
+                updateHeader();
             };
             opts.append(b);
             return b;
         });
         const paint = () => {
-            const chosen = Store.get(key);
+            const chosen = Store.get(key(qi));
             const answered = chosen != null;
             box.classList.toggle('answered', answered);
             buttons.forEach((b, oi) => {
@@ -341,14 +371,131 @@ function buildQuiz(text, ctx) {
         };
         box.append(opts, explain);
         paint();
-        wrap.append(box);
-        return { paint, key, doneKey };
-    });
+        body.innerHTML = '';
+        body.append(box);
+    }
+
+    function show(qi) {
+        idx = Math.max(0, Math.min(qs.length - 1, qi));
+        count.textContent = `Question ${idx + 1} of ${qs.length}`;
+        dotEls.forEach((d, i) => d.classList.toggle('active', i === idx));
+        prevBtn.disabled = idx === 0;
+        nextBtn.disabled = idx === qs.length - 1;
+        renderQuestion(idx);
+    }
+
+    prevBtn.onclick = () => show(idx - 1);
+    nextBtn.onclick = () => show(idx + 1);
     retry.onclick = () => {
-        items.forEach(it => { Store.set(it.key, null); markDone(it.doneKey, false); it.paint(); });
-        updateScore();
+        qs.forEach((_, i) => { Store.set(key(i), null); markDone(doneKey(i), false); });
+        updateHeader();
+        show(0);
     };
-    updateScore();
+
+    updateHeader();
+    const firstUnanswered = qs.findIndex((_, i) => !isAnswered(i));
+    show(firstUnanswered === -1 ? 0 : firstUnanswered);
+    return wrap;
+}
+
+/* ---------- Tabs: group several code examples under switchable tabs ---------- */
+function parseTabs(text) {
+    const tabs = [];
+    for (const line of text.split('\n')) {
+        const m = line.match(/^@@\s*tab\s+(.*)$/);
+        if (m) tabs.push({ label: m[1].trim(), lines: [] });
+        else if (tabs.length) tabs[tabs.length - 1].lines.push(line);
+    }
+    return tabs.map(t => ({ label: t.label, body: t.lines.join('\n').replace(/^\s*\n/, '').replace(/\s+$/, '') }));
+}
+
+function buildTabs(text) {
+    const tabs = parseTabs(text);
+    const wrap = h('div', 'tabset');
+    const bar = h('div', 'tab-bar');
+    const pane = h('div', 'tab-pane');
+    wrap.append(bar, pane);
+    const btns = tabs.map((tab, i) => {
+        const b = h('button', 'tab-btn', esc(tab.label));
+        b.type = 'button';
+        b.onclick = () => select(i);
+        bar.append(b);
+        return b;
+    });
+    function select(i) {
+        btns.forEach((b, bi) => b.classList.toggle('active', bi === i));
+        pane.innerHTML = '';
+        pane.append(renderPlain(tabs[i].body));
+    }
+    select(0);
+    return wrap;
+}
+
+/* ---------- Drill: carousel of small exercises, like the quiz but for code fixes ---------- */
+function parseDrill(text) {
+    const m = text.match(/^@@\s*title\s+(.*)\n/);
+    const title = m ? m[1].trim() : 'Drill';
+    const body = m ? text.slice(m[0].length) : text;
+    return { title, chunks: body.split(/^@@@\s*$/m).map(c => c.trim()).filter(Boolean) };
+}
+
+function buildDrill(text, ctx) {
+    const { title, chunks } = parseDrill(text);
+    const panes = chunks.map(chunk => buildExercise(chunk, ctx));
+
+    const wrap = h('div', 'quiz drill');
+    const count = h('span', 'quiz-count');
+    const score = h('span', 'quiz-score');
+    const head = h('div', 'quiz-head', '');
+    head.append(h('span', 'quiz-title', esc(title)), count, score);
+
+    const dots = h('div', 'quiz-dots');
+    const dotEls = panes.map((_, i) => {
+        const d = h('button', 'quiz-dot');
+        d.type = 'button';
+        d.title = `Exercise ${i + 1} of ${panes.length}`;
+        d.onclick = () => show(i);
+        dots.append(d);
+        return d;
+    });
+
+    const body = h('div', 'quiz-body drill-body');
+    panes.forEach(el => { el.hidden = true; body.append(el); });
+
+    const prevBtn = h('button', 'pill-btn ghost', '← Previous');
+    const nextBtn = h('button', 'pill-btn', 'Next →');
+    prevBtn.type = nextBtn.type = 'button';
+    const nav = h('div', 'quiz-nav', '');
+    nav.append(prevBtn, nextBtn);
+
+    wrap.append(head, dots, body, nav);
+
+    const updateHeader = () => {
+        const solved = panes.filter(el => el.classList.contains('passed')).length;
+        score.textContent = solved ? `${solved}/${panes.length} solved` : '';
+        dotEls.forEach((d, i) => d.classList.toggle('done', panes[i].classList.contains('passed')));
+    };
+
+    let idx = 0;
+    function show(i) {
+        idx = Math.max(0, Math.min(panes.length - 1, i));
+        count.textContent = `Exercise ${idx + 1} of ${panes.length}`;
+        panes.forEach((el, pi) => { el.hidden = pi !== idx; });
+        dotEls.forEach((d, pi) => d.classList.toggle('active', pi === idx));
+        prevBtn.disabled = idx === 0;
+        nextBtn.disabled = idx === panes.length - 1;
+        panes[idx].querySelectorAll('.CodeMirror').forEach(cm => cm.CodeMirror.refresh());
+    }
+
+    prevBtn.onclick = () => show(idx - 1);
+    nextBtn.onclick = () => show(idx + 1);
+
+    const observer = new MutationObserver(updateHeader);
+    panes.forEach(el => observer.observe(el, { attributes: true, attributeFilter: ['class'] }));
+
+    updateHeader();
+    const firstUnsolved = panes.findIndex(el => !el.classList.contains('passed'));
+    show(firstUnsolved === -1 ? 0 : firstUnsolved);
     return wrap;
 }
 
@@ -562,6 +709,8 @@ async function renderPage(page) {
         let el;
         if (w.lang === 'quiz') el = buildQuiz(w.text, ctx);
         else if (w.lang === 'exercise') el = buildExercise(w.text, ctx);
+        else if (w.lang === 'tabs') el = buildTabs(w.text);
+        else if (w.lang === 'drill') el = buildDrill(w.text, ctx);
         else if (w.lang === 'python' || w.lang === 'py') {
             el = new CodeBox(w.text, { runnable: !w.flags.includes('norun') && !w.text.includes('>>>') }).el;
         }

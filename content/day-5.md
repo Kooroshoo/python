@@ -1,237 +1,235 @@
-# Common bugs and code review
+# Debugging
 
-Many interviews hand you code that "mostly works" and ask you to review or fix it. The same bugs come up again and again, because interviewers plant them on purpose. If you can spot them **in seconds** and fix them **in priority order** while explaining yourself, you'll stand out.
+Interview codebases are seeded with bugs on purpose. Spot them fast, fix them in order.
 
-## Overview
+## Bugs to recognize
 
-| # | Bug | Symptom | Fix |
-|---|---|---|---|
-| 1 | Mutable default `def f(x, items=[])` | Data leaks between calls/objects | `items=None`, then `items = [] if items is None else items` |
-| 2 | Mutable class attribute `tasks = []` | All instances share one list | Create it in `__init__` |
-| 3 | Aliasing `[[0] * 3] * 3`, `b = a` | Changing one row changes all | List comprehension; `copy.deepcopy` |
-| 4 | Changing a list/dict while looping over it | Skipped items / `RuntimeError` | Build a new collection, or loop over a copy |
-| 5 | `result = items.sort()` | `result` is `None` | `sorted(items)` |
-| 6 | Not handling a `None` return | `AttributeError: 'NoneType'...` | Check `if x is None` |
-| 7 | Wrong starting value `best = 0` | Minimum never found | `math.inf` or `min(..., default=None)` |
-| 8 | Off-by-one `range(len(x) - 1)` | Last item skipped | `for item in x`, `zip`, `enumerate` |
-| 9 | Float equality `a == 0.3` | Comparison unexpectedly False | `math.isclose(a, b, abs_tol=1e-9)` |
-| 10 | Division on empty input | `ZeroDivisionError` | Guard: `if not xs: return 0.0` |
-| 11 | Bare `except: pass` | Real errors silently disappear | Catch specific exceptions; let others raise |
-| 12 | Forgotten state update | Robot stuck "busy" forever | Every state change has an undo path |
-| 13 | `is` instead of `==` | Works sometimes, fails sometimes | `is` only for `None`, `True`, `False`, enums |
-| 14 | Late binding `lambda: i` in a loop | Every function uses the last `i` | Default arg `lambda i=i: i` |
-| 15 | Wrong sort direction / formula | Plausible but wrong results | Re-read the spec; test one known case |
+Eight patterns cover the bugs interviewers plant most often. Go through each tab.
 
-## The bugs, grouped
+```tabs
+@@ tab Mutable defaults
+A default argument is created **once**, when the function is defined, not on every call. The same applies to a class attribute: it is shared by every instance.
 
-### Shared mutable state
-
-Bugs 1–3. Default arguments are evaluated **once**, when the function is defined, so the same list is reused by every call. Class attributes are shared by all instances. `*` on a list of lists copies **references**, not rows.
-
-```python
-def add(item, items=[]):          # bug
+~~~python
+def add(item, items=[]):
     items.append(item)
     return items
 
-print(add(1), add(2))             # [1, 2] [1, 2], the same list
+print(add(1))   # [1]
+print(add(2))   # [1, 2], not [2] — the same list is reused
+~~~
 
-def add_fixed(item, items=None):
+Fix: default to `None`, and build the list inside the function.
+
+~~~python
+def add(item, items=None):
     items = [] if items is None else items
     items.append(item)
     return items
+~~~
 
-print(add_fixed(1), add_fixed(2)) # [1] [2]
+The same bug happens with a class attribute: it's shared by every instance, not per-object. Build it in `__init__` instead.
 
-grid = [[0] * 3] * 2              # bug: 2 references to one row
-grid[0][0] = 1
-print(grid)                       # [[1, 0, 0], [1, 0, 0]]
-grid = [[0] * 3 for _ in range(2)]
-grid[0][0] = 1
-print(grid)                       # [[1, 0, 0], [0, 0, 0]]
-```
+~~~python
+class Robot:
+    def __init__(self):
+        self.tasks = []   # own list per instance
 
-`list.copy()` and `dict.copy()` are **shallow**: nested lists are still shared. Use `copy.deepcopy` when you need an independent copy of nested data.
+# tasks = [] on the class body would be shared by every Robot
 
-### Modifying a collection while iterating
+r1, r2 = Robot(), Robot()
+r1.tasks.append("T1")
 
-Removing from a list while looping over it skips the element after each removal. Changing a dict's size while looping raises `RuntimeError`.
+print(r2.tasks)   # []
+~~~
 
-```python
-tasks = [{"id": 1, "done": True}, {"id": 2, "done": True}, {"id": 3, "done": False}]
+@@ tab Modifying while iterating
+Removing an item from a list while looping over it skips the item right after it, because every later item shifts into the removed slot.
 
-for t in tasks:
-    if t["done"]:
-        tasks.remove(t)           # bug: skips task 2
-print([t["id"] for t in tasks])   # [2, 3]
+~~~python
+nums = [1, 2, 2, 3]
 
-tasks = [{"id": 1, "done": True}, {"id": 2, "done": True}, {"id": 3, "done": False}]
-tasks = [t for t in tasks if not t["done"]]   # fix: build a new list
-print([t["id"] for t in tasks])   # [3]
+for n in nums:
+    if n == 2:
+        nums.remove(n)   # skips the second 2
 
-status = {"R1": "offline", "R2": "ok"}
-for rid in list(status):          # fix for dicts: iterate over a copy of the keys
-    if status[rid] == "offline":
-        del status[rid]
-print(status)
-```
+print(nums)   # [1, 2, 3]
+~~~
 
-### None returns and in-place methods
+Fix: build a new collection instead of changing the one you're looping over.
 
-In-place methods (`list.sort`, `list.append`, `random.shuffle`, `dict.update`) return `None`. Search functions often return `None` when nothing matches, and the caller has to handle it.
+~~~python
+nums = [1, 2, 2, 3]
+nums = [n for n in nums if n != 2]
 
-```python
-def find_task(tasks, status):
-    for t in tasks:
-        if t["status"] == status:
-            return t
-    # implicit: return None
+print(nums)   # [1, 3]
+~~~
 
-tasks = [{"id": 1, "status": "done"}]
-task = find_task(tasks, "pending")
-if task is None:                     # without this: TypeError on task["status"]
-    print("nothing pending")
+Changing a dict's size while iterating over it raises `RuntimeError`. Loop over `list(d)` instead.
 
-ordered = sorted([3, 1, 2])          # not: ordered = [3, 1, 2].sort()
-print(ordered)
-```
+@@ tab None returns
+A function that falls through without a `return` gives back `None`. So do in-place methods like `list.sort()` and `list.append()`.
 
-### Wrong starting values and off-by-one
+~~~python
+def find(nums, target):
+    for n in nums:
+        if n == target:
+            return n
+    # no match: returns None
 
-If you search for a minimum starting from `best = 0`, nothing positive is ever smaller, so the result stays `None`. `range(len(x) - 1)` silently drops the last item. Python's built-ins avoid both problems.
+result = find([1, 2, 3], 9)
+print(result)   # None
 
-```python
+if result is not None:
+    print(result * 2)
+~~~
+
+The caller must check for `None` before using the result, or it crashes.
+
+Watch for the same trap with `sorted()` vs `sort()`:
+
+~~~python
+nums = [3, 1, 2]
+
+print(sorted(nums))   # [1, 2, 3], a new list
+print(nums.sort())    # None, sorts in place
+~~~
+
+@@ tab Wrong starting value
+Searching for a minimum from `best = 0` fails whenever every value is positive, because nothing is ever smaller than `0`.
+
+~~~python
+nums = [5, 2, 8]
+
+best = 0
+for n in nums:
+    if n < best:
+        best = n
+
+print(best)   # 0, wrong: nothing was ever smaller
+~~~
+
+Fix: start from `math.inf`, or let a built-in handle it.
+
+~~~python
 import math
 
-distances = {"R1": 7.5, "R2": 3.2, "R3": 9.1}
+nums = [5, 2, 8]
 
-best, best_d = None, 0                 # bug
-for rid, d in distances.items():
-    if d < best_d:
-        best, best_d = rid, d
-print(best)                            # None
+best = math.inf
+for n in nums:
+    if n < best:
+        best = n
 
-best, best_d = None, math.inf          # fix
-for rid, d in distances.items():
-    if d < best_d:
-        best, best_d = rid, d
-print(best)                            # R2
+print(best)        # 2
+print(min(nums))   # 2, simpler
+~~~
 
-print(min(distances, key=distances.get))   # most Pythonic: R2
+`range(len(x) - 1)` has the same shape of bug: it silently skips the last item. Loop over `x` directly, or use `enumerate`.
 
-speeds = [2, 4, 6]
-print(sum(speeds[i] for i in range(len(speeds) - 1)))   # 6, last item missing
-```
+@@ tab Floats and division
+Floats are approximations, so `==` can fail even when two values are "the same" mathematically.
 
-### Floats, division and empty input
+~~~python
+print(0.1 + 0.2)          # 0.30000000000000004
+print(0.1 + 0.2 == 0.3)   # False
+~~~
 
-Floats are approximations, so compare them with a tolerance. Guard every division whose denominator can be zero, especially `len(xs)` on empty input.
+Fix: compare with a tolerance.
 
-```python
+~~~python
 import math
+print(math.isclose(0.1 + 0.2, 0.3))   # True
+~~~
 
-print(0.1 + 0.2 == 0.3)                       # False
-print(math.isclose(0.1 + 0.2, 0.3))           # True
-print(math.isclose(1e-12, 0, abs_tol=1e-9))   # near zero needs abs_tol
+Guard every division whose denominator can be zero, including `len(xs)` on empty input.
 
+~~~python
 def average(xs):
     if not xs:
         return 0.0
     return sum(xs) / len(xs)
 
-print(average([]), average([2, 4]))
-print(7 / 2, 7 // 2, -7 // 2)                  # 3.5 3 -4 (floor division rounds down)
-```
+print(average([]))        # 0.0
+print(average([2, 4]))    # 3.0
+~~~
 
-### Swallowed exceptions
+@@ tab Swallowed exceptions
+A bare `except:` (or `except Exception: pass`) hides every error, including typos and bugs you need to know about.
 
-A bare `except:` (or `except Exception: pass`) hides typos, `KeyError`s and real failures. Catch only the exceptions you expect and can handle. Let everything else crash loudly.
-
-```python
-def parse_speed(text):
-    try:
-        return float(text)
-    except ValueError:            # specific and expected
-        return None
-
-print(parse_speed("2.5"), parse_speed("fast"))
-
-# Bad: the typo `robt` is hidden forever
+~~~python
 def bad(robot):
     try:
-        return robt.speed
+        return robt.speed   # typo: never caught
     except:
         pass
 
-print(bad(object()))              # None, and no one knows why
-```
+print(bad(object()))   # None, and no one knows why
+~~~
 
-### Forgotten state updates
+Fix: catch only the exception you expect, and let the rest crash loudly.
 
-Every "start" needs a matching "stop". If `assign()` sets `busy = True`, then `complete()` must set it back **and** remove the assignment record. When reviewing, trace each piece of state: *where is it set, and where is it cleared?*
+~~~python
+def parse_speed(text):
+    try:
+        return float(text)
+    except ValueError:
+        return None
 
-```python
-robot = {"id": "R1", "busy": False}
+print(parse_speed("2.5"))    # 2.5
+print(parse_speed("fast"))   # None
+~~~
+
+@@ tab Forgotten state
+Every "start" needs a matching "stop". If one function sets a flag, another must clear it, or the object is stuck in that state forever.
+
+~~~python
+robot = {"busy": False}
 assignments = {}
 
-def assign(robot, task_id):
+def assign(robot_id, task_id):
     robot["busy"] = True
-    assignments[robot["id"]] = task_id
+    assignments[robot_id] = task_id
 
-def complete(robot):
-    assignments.pop(robot["id"])     # clear the record...
-    robot["busy"] = False            # ...and the flag
+def complete(robot_id):
+    assignments.pop(robot_id)   # clear the record...
+    robot["busy"] = False       # ...and the flag
 
-assign(robot, "T1")
-complete(robot)
-print(robot, assignments)
+assign("R1", "T1")
+complete("R1")
+
+print(robot, assignments)   # {'busy': False} {}
+~~~
+
+When reviewing, trace each piece of state: where is it set, and where is it cleared?
+
+@@ tab Identity vs equality
+`==` compares **values**. `is` compares **identity**: whether two names point to the same object.
+
+~~~python
+a = [1, 2, 3]
+b = [1, 2, 3]
+
+print(a == b)   # True, same values
+print(a is b)   # False, different objects
+~~~
+
+Use `is` only for singletons: `None`, `True`, `False`, and enum members.
+
+~~~python
+value = None
+print(value is None)   # True
+~~~
 ```
-
-### Identity and late binding
-
-`is` checks **identity** (same object), and `==` checks **value**. Small ints and some strings are cached, so `is` sometimes works by accident. Lambdas created in a loop look up the loop variable **when called**, not when created.
-
-```python
-status = "".join(["id", "le"])
-print(status == "idle", status is "idle")    # True False
-
-checks = [lambda x: x > limit for limit in (10, 20, 30)]
-print([c(15) for c in checks])               # [False, False, False], all use 30
-
-checks = [lambda x, limit=limit: x > limit for limit in (10, 20, 30)]
-print([c(15) for c in checks])               # [True, False, False]
-```
-
 ## Code review process
 
-### Seven steps, every time
-
-1. **Read everything first.** Don't touch the code yet. Say what it's supposed to do.
+1. **Read first.** Explain what the code does before touching it.
 2. **Run it** with a simple example.
-3. **List the issues** out loud.
+3. **List the issues** you find.
 4. **Prioritise:** crashes → wrong results → latent bugs → readability → performance.
-5. **Fix one at a time.** Run after each change.
-6. **Add a quick test** for each fix.
-7. **Summarise** what you changed and what you'd do with more time.
-
-### Prioritise by impact
-
-| Priority | Category | Example |
-|---|---|---|
-| 1 | **Crashes** | `None` not handled, division by zero, `KeyError` |
-| 2 | **Wrong results** | Sort direction, wrong formula, off-by-one |
-| 3 | **Latent bugs** | Mutable defaults, shared state, swallowed exceptions |
-| 4 | **Readability** | Names, magic numbers, duplicated logic |
-| 5 | **Performance** | O(n²) loops, repeated sorting |
-
-Mention every category, but **fix** in this order. An interviewer would rather see three crashes fixed than one variable renamed.
-
-### Useful phrases
-
-- "Before I change anything, let me make sure I understand what this does."
-- "This one would crash in production, so I'll fix it first."
-- "This works, but it's O(n²). Fine for now; I'd note it as a follow-up."
-- "Let me run it to confirm the fix didn't break anything."
-- "I'm assuming higher priority means more urgent. Is that right?"
+5. **Fix one bug at a time**, running the code after each change.
+6. **Test each fix.**
+7. **Summarise** what changed, and what you'd do next.
 
 ## Exercises
 
@@ -317,7 +315,321 @@ print(grid)
 > `is` compares identity, so use it for singletons. Use `==` for values.
 ```
 
-```exercise
+Quick drill: fix each one, then move on to the longer exercises below.
+
+```drill
+@@ title Quick drill
+title: Fix: shared default
+kind: fix
+time: 3 min
+@@ prompt
+`add_item` is supposed to return a list with just the new item each time it's called without an explicit list. Fix it.
+@@ starter
+def add_item(item, items=[]):
+    items.append(item)
+    return items
+
+
+print(add_item("a"))
+print(add_item("b"))
+@@ tests
+def test_calls_are_independent():
+    assert add_item("a") == ["a"]
+    assert add_item("b") == ["b"]
+
+def test_explicit_list_still_works():
+    mine = ["x"]
+    assert add_item("y", mine) == ["x", "y"]
+
+def test_returns_a_fresh_list_by_default():
+    assert add_item("z") == ["z"]
+@@ solution
+def add_item(item, items=None):
+    items = [] if items is None else items
+    items.append(item)
+    return items
+
+
+print(add_item("a"))
+print(add_item("b"))
+@@ hint
+Default to `None`, then build the real list inside the function: `items = [] if items is None else items`.
+@@@
+title: Fix: modifying while iterating
+kind: fix
+time: 3 min
+@@ prompt
+`remove_done` should return the tasks that aren't done yet, in order. It currently skips a task when two done tasks are next to each other.
+@@ starter
+def remove_done(tasks):
+    for t in tasks:
+        if t["done"]:
+            tasks.remove(t)
+    return tasks
+
+
+tasks = [{"id": 1, "done": True}, {"id": 2, "done": True}, {"id": 3, "done": False}]
+print(remove_done(tasks))
+@@ tests
+def test_consecutive_done_tasks():
+    tasks = [{"id": 1, "done": True}, {"id": 2, "done": True}, {"id": 3, "done": False}]
+    assert remove_done(tasks) == [{"id": 3, "done": False}]
+
+def test_no_done_tasks():
+    tasks = [{"id": 1, "done": False}]
+    assert remove_done(tasks) == [{"id": 1, "done": False}]
+
+def test_empty():
+    assert remove_done([]) == []
+@@ solution
+def remove_done(tasks):
+    return [t for t in tasks if not t["done"]]
+
+
+tasks = [{"id": 1, "done": True}, {"id": 2, "done": True}, {"id": 3, "done": False}]
+print(remove_done(tasks))
+@@ hint
+Build a new list with a comprehension instead of removing items from the list you're looping over.
+@@@
+title: Fix: None return
+kind: fix
+time: 4 min
+@@ prompt
+`assign_task` should mark the matching task `"assigned"` and return it, or return `None` if no task has that ID. Right now it crashes when the ID isn't found.
+@@ starter
+def assign_task(tasks, task_id):
+    task = next((t for t in tasks if t["id"] == task_id), None)
+    task["status"] = "assigned"
+    return task
+
+
+tasks = [{"id": 1, "status": "pending"}]
+print(assign_task(tasks, 1))
+print(assign_task(tasks, 9))
+@@ tests
+def test_assigns_when_found():
+    tasks = [{"id": 1, "status": "pending"}]
+    result = assign_task(tasks, 1)
+    assert result["status"] == "assigned"
+
+def test_returns_none_when_missing():
+    assert assign_task([{"id": 1, "status": "pending"}], 9) is None
+
+def test_does_not_crash_on_empty_list():
+    assert assign_task([], 1) is None
+@@ solution
+def assign_task(tasks, task_id):
+    task = next((t for t in tasks if t["id"] == task_id), None)
+    if task is None:
+        return None
+    task["status"] = "assigned"
+    return task
+
+
+tasks = [{"id": 1, "status": "pending"}]
+print(assign_task(tasks, 1))
+print(assign_task(tasks, 9))
+@@ hint
+Check `if task is None: return None` before touching `task["status"]`.
+@@@
+title: Fix: wrong starting value
+kind: fix
+time: 3 min
+@@ prompt
+`find_cheapest` should return the smallest cost, or `None` for an empty list. It currently starts from `0`, so it never finds a cost above zero.
+@@ starter
+def find_cheapest(costs):
+    best = 0
+    for c in costs:
+        if c < best:
+            best = c
+    return best
+
+
+print(find_cheapest([5, 2, 8]))
+@@ tests
+def test_all_positive_costs():
+    assert find_cheapest([5, 2, 8]) == 2
+
+def test_negative_costs():
+    assert find_cheapest([-5, -2, -8]) == -8
+
+def test_single_item():
+    assert find_cheapest([7]) == 7
+
+def test_empty_returns_none():
+    assert find_cheapest([]) is None
+@@ solution
+def find_cheapest(costs):
+    return min(costs, default=None)
+
+
+print(find_cheapest([5, 2, 8]))
+@@ hint
+Start from `math.inf`, or just use `min(costs, default=None)`.
+@@@
+title: Fix: division on empty input
+kind: fix
+time: 3 min
+@@ prompt
+`average` should return `0.0` for an empty list instead of crashing.
+@@ starter
+def average(xs):
+    return sum(xs) / len(xs)
+
+
+print(average([2, 4]))
+print(average([]))
+@@ tests
+def test_normal_average():
+    assert average([2, 4]) == 3.0
+
+def test_empty_list_does_not_crash():
+    assert average([]) == 0.0
+
+def test_single_item():
+    assert average([5]) == 5.0
+@@ solution
+def average(xs):
+    if not xs:
+        return 0.0
+    return sum(xs) / len(xs)
+
+
+print(average([2, 4]))
+print(average([]))
+@@ hint
+Guard the division: `if not xs: return 0.0`.
+@@@
+title: Fix: swallowed exception
+kind: fix
+time: 4 min
+@@ prompt
+`parse_price` should return a `float`, or `None` if the text isn't a number. Other kinds of errors (like passing `None` instead of a string) should still raise, not disappear.
+@@ starter
+def parse_price(text):
+    try:
+        return float(text)
+    except:
+        pass
+
+
+print(parse_price("12.5"))
+print(parse_price("free"))
+@@ tests
+def test_valid_number():
+    assert parse_price("12.5") == 12.5
+
+def test_invalid_text_returns_none():
+    assert parse_price("free") is None
+
+def test_other_errors_still_raise():
+    with raises(TypeError):
+        parse_price(None)
+@@ solution
+def parse_price(text):
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+print(parse_price("12.5"))
+print(parse_price("free"))
+@@ hint
+Catch only `ValueError`. A bare `except:` would also hide the `TypeError` from `parse_price(None)`.
+@@@
+title: Fix: forgotten state
+kind: fix
+time: 3 min
+@@ prompt
+A `Robot` should not be `busy` after `finish()`. Right now it stays `busy` forever.
+@@ starter
+class Robot:
+    def __init__(self):
+        self.busy = False
+        self.task = None
+
+    def start(self, task):
+        self.busy = True
+        self.task = task
+
+    def finish(self):
+        self.task = None
+
+
+r = Robot()
+r.start("T1")
+r.finish()
+print(r.busy)
+@@ tests
+def test_not_busy_after_finish():
+    r = Robot()
+    r.start("T1")
+    r.finish()
+    assert r.busy is False
+    assert r.task is None
+
+def test_can_start_again_after_finishing():
+    r = Robot()
+    r.start("T1")
+    r.finish()
+    r.start("T2")
+    assert r.busy is True and r.task == "T2"
+@@ solution
+class Robot:
+    def __init__(self):
+        self.busy = False
+        self.task = None
+
+    def start(self, task):
+        self.busy = True
+        self.task = task
+
+    def finish(self):
+        self.task = None
+        self.busy = False
+
+
+r = Robot()
+r.start("T1")
+r.finish()
+print(r.busy)
+@@ hint
+`finish()` clears `self.task` but never resets `self.busy`. Every "start" needs a matching "stop".
+@@@
+title: Fix: identity vs equality
+kind: fix
+time: 3 min
+@@ prompt
+`same_record` should compare two values, returning `True` when they're equal, even if they're different objects.
+@@ starter
+def same_record(a, b):
+    return a is b
+
+
+print(same_record([1, 2], [1, 2]))
+@@ tests
+def test_equal_but_different_objects():
+    assert same_record([1, 2], [1, 2]) is True
+
+def test_different_values():
+    assert same_record([1, 2], [3, 4]) is False
+
+def test_equal_strings():
+    assert same_record("abc", "abc") is True
+@@ solution
+def same_record(a, b):
+    return a == b
+
+
+print(same_record([1, 2], [1, 2]))
+@@ hint
+`is` checks whether it's the same object. Use `==` to compare values.
+```
+
+```drill
+@@ title Longer exercises
 title: Bug hunt · TaskManager
 kind: fix
 time: 30 min
@@ -489,9 +801,7 @@ tm.assign()
 print(tm.assignments)
 @@ notes
 **Bugs in priority order:** (1) crash: `next_task()` returns `None` when robots outnumber tasks; (2) wrong result: sort is ascending, so the *least* urgent task wins; (3) wrong result: `distance` isn't Euclidean (and can go negative); (4) wrong result: `best_d = 0`, so `closest_robot` always returns `None`; (5) state: `complete` never frees the robot or deletes the assignment; (6) latent: `remove` while iterating; (7) latent: mutable default `robots=[]`; (8) style: `== False` → `not robot["busy"]`.
-```
-
-```exercise
+@@@
 title: Code review · robot utilities
 kind: review
 time: 20 min
@@ -602,9 +912,7 @@ def robots_in_zone(robots, zone):
     return [r for r in robots if x1 <= r.x <= x2 and y1 <= r.y <= y2]
 @@ notes
 **Review summary, in priority order:** `average_speed` crashes on empty input and skips the last segment (off-by-one). `needs_charge` guesses the unit, so 1% reads as "doesn't need charge". `has_arrived` uses float equality. `log_event` has a mutable default. `robots_in_zone` swallows every error with a bare `except`. Readability: unpacking `zone` into named variables beats `zone[0]..zone[3]`.
-```
-
-```exercise
+@@@
 title: Bug hunt · five Python gotchas
 kind: fix
 time: 15 min
@@ -700,6 +1008,6 @@ def same_status(a, b):
 
 ## Recap
 
-- Learn the 15 bugs in the table until you spot them on sight.
+- Learn the eight patterns above until you spot them on sight.
 - Fix order: crashes → wrong results → latent bugs → readability → performance.
 - Read first, run, list issues out loud, fix one at a time, test, summarise.

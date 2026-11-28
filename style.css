@@ -228,22 +228,30 @@ pre.err { color: var(--red); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- Quiz ---------- */
-.quiz { margin: 1.5rem 0; padding: 1.3rem 1.4rem .6rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-.quiz-head { display: flex; align-items: center; gap: .8rem; margin-bottom: .6rem; }
+.quiz { margin: 1.5rem 0; padding: 1.3rem 1.4rem 1.4rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.quiz-head { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
 .quiz-title { font-weight: 700; }
+.quiz-count { color: var(--muted); font-size: .88rem; }
 .quiz-score { margin-left: auto; font-size: .88rem; color: var(--green); font-weight: 600; }
 .text-btn { border: 0; background: none; color: var(--muted); font-size: .88rem; text-decoration: underline; padding: 0; }
 .text-btn:hover { color: var(--text); }
-.q { padding: 1rem 0 1.1rem; border-top: 1px solid var(--line); }
-.q:first-of-type { border-top: 0; }
-.q-text { display: flex; gap: .7rem; font-weight: 550; }
-.q-text p { margin: 0; }
-.q-num {
-    flex: none; width: 1.55rem; height: 1.55rem; border-radius: 50%; margin-top: .1rem;
-    display: grid; place-items: center; background: #f0f0f0; font-size: .8rem; font-weight: 700;
+.quiz-dots { display: flex; flex-wrap: wrap; gap: .4rem; margin: .9rem 0 0; }
+.quiz-dot {
+    width: .65rem; height: .65rem; padding: 0; border-radius: 50%;
+    border: 0; background: #e2e2e2; cursor: pointer;
 }
-.q .code-card { margin: .8rem 0 .4rem 2.2rem; }
-.q-options { display: grid; gap: .45rem; margin: .8rem 0 0 2.2rem; }
+.quiz-dot:hover { background: #c7c7c7; }
+.quiz-dot.done { background: #c7c7c7; }
+.quiz-dot.correct { background: var(--green); }
+.quiz-dot.wrong { background: var(--red); }
+.quiz-dot.active { box-shadow: 0 0 0 3px #e2e2e2; }
+.quiz-dot.active.correct { box-shadow: 0 0 0 3px var(--green-bg); }
+.quiz-dot.active.wrong { box-shadow: 0 0 0 3px var(--red-bg); }
+.quiz-body { padding-top: 1rem; }
+.q-text { font-weight: 550; }
+.q-text p { margin: 0; }
+.q .code-card { margin: .8rem 0 .4rem; }
+.q-options { display: grid; gap: .45rem; margin: .8rem 0 0; }
 .q-opt {
     display: flex; align-items: center; gap: .7rem; text-align: left;
     padding: .55rem .8rem; border-radius: 12px;
@@ -260,9 +268,27 @@ pre.err { color: var(--red); }
 .q-opt.wrong { border-color: #f4b4ae; background: var(--red-bg); }
 .q-opt.wrong .q-letter { background: var(--red); color: #fff; }
 .q.answered .q-opt:not(.correct):not(.wrong) { opacity: .55; }
-.q-explain { margin: .7rem 0 0 2.2rem; padding: .6rem .9rem; border-radius: 12px; font-size: .93rem; }
+.q-explain { margin: .7rem 0 0; padding: .6rem .9rem; border-radius: 12px; font-size: .93rem; }
 .q-explain.good { background: #f0fdf4; color: #14532d; }
 .q-explain.bad { background: var(--red-bg); color: #7a1d14; }
+.quiz-nav { display: flex; justify-content: space-between; gap: .6rem; margin-top: 1.2rem; }
+.pill-btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line-strong); }
+.pill-btn:disabled { opacity: .4; cursor: default; }
+
+/* ---------- Tabs ---------- */
+.tabset { margin: 1.2rem 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.tab-bar { display: flex; flex-wrap: wrap; gap: .3rem; padding: .8rem .9rem 0; }
+.tab-btn {
+    border: 1px solid var(--line-strong); background: #fff; color: var(--muted);
+    padding: .4rem .9rem; border-radius: 999px; font-size: .85rem; font-weight: 600;
+}
+.tab-btn:hover { border-color: #9a9a9a; color: var(--text); }
+.tab-btn.active { background: var(--text); border-color: var(--text); color: #fff; }
+.tab-pane { padding: .3rem 1rem 1rem; }
+.tab-pane > .md > :first-child { margin-top: .6rem; }
+
+/* ---------- Drill (exercise carousel) ---------- */
+.drill .exercise { margin: 0; padding: 0; border: 0; box-shadow: none; }
 
 /* ---------- Exercise ---------- */
 .exercise {
@@ -351,5 +377,4 @@ pre.err { color: var(--red); }
     .content h1 { font-size: 1.9rem; }
     .exercise { padding: 1.1rem 1rem; }
     .kbd-hint { display: none; }
-    .q .code-card, .q-options, .q-explain { margin-left: 0; }
 }

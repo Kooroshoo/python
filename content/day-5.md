@@ -4,232 +4,94 @@ Interview codebases are seeded with bugs on purpose. Spot them fast, fix them in
 
 ## Bugs to recognize
 
-Eight patterns cover the bugs interviewers plant most often. Go through each tab.
+Mutable default argument: shared across every call.
 
-```tabs
-@@ tab Mutable defaults
-A default argument is created **once**, when the function is defined, not on every call. The same applies to a class attribute: it is shared by every instance.
+```python norun
+def add(item, items=[]):                 # bug
 
-~~~python
-def add(item, items=[]):
-    items.append(item)
-    return items
-
-print(add(1))   # [1]
-print(add(2))   # [1, 2], not [2] — the same list is reused
-~~~
-
-Fix: default to `None`, and build the list inside the function.
-
-~~~python
-def add(item, items=None):
+def add(item, items=None):               # fix
     items = [] if items is None else items
-    items.append(item)
-    return items
-~~~
+```
 
-The same bug happens with a class attribute: it's shared by every instance, not per-object. Build it in `__init__` instead.
+Modifying a list while iterating over it skips items.
 
-~~~python
+```python norun
+for t in tasks:
+    if t.done:
+        tasks.remove(t)                  # bug
+
+tasks = [t for t in tasks if not t.done] # fix
+```
+
+A function can return `None`, and the caller doesn't check.
+
+```python norun
+task = find_task()
+task.status = "assigned"                 # bug: crashes if None
+
+if task is not None:                     # fix
+    task.status = "assigned"
+```
+
+Wrong "infinity" when searching for a minimum.
+
+```python norun
+best = 0                                 # bug: nothing is ever < 0
+
+best = math.inf                          # fix
+```
+
+Float equality.
+
+```python norun
+if pos == target:                        # bug
+
+if math.isclose(pos, target):            # fix
+```
+
+Off-by-one.
+
+```python norun
+for i in range(len(items) - 1):          # bug: skips the last item
+
+for i in range(len(items)):              # fix
+```
+
+Division by zero on empty input.
+
+```python norun
+avg = sum(nums) / len(nums)                  # bug: crashes on []
+
+avg = sum(nums) / len(nums) if nums else 0   # fix
+```
+
+Bare `except` hides real errors.
+
+```python norun
+try: ...
+except: pass                             # bug
+
+except ValueError: ...                   # fix: catch what you expect
+```
+
+Shared object between instances (class attribute).
+
+```python norun
+class Robot:
+    tasks = []                           # bug: shared by every Robot
+
 class Robot:
     def __init__(self):
-        self.tasks = []   # own list per instance
-
-# tasks = [] on the class body would be shared by every Robot
-
-r1, r2 = Robot(), Robot()
-r1.tasks.append("T1")
-
-print(r2.tasks)   # []
-~~~
-
-@@ tab Modifying while iterating
-Removing an item from a list while looping over it skips the item right after it, because every later item shifts into the removed slot.
-
-~~~python
-nums = [1, 2, 2, 3]
-
-for n in nums:
-    if n == 2:
-        nums.remove(n)   # skips the second 2
-
-print(nums)   # [1, 2, 3]
-~~~
-
-Fix: build a new collection instead of changing the one you're looping over.
-
-~~~python
-nums = [1, 2, 2, 3]
-nums = [n for n in nums if n != 2]
-
-print(nums)   # [1, 3]
-~~~
-
-Changing a dict's size while iterating over it raises `RuntimeError`. Loop over `list(d)` instead.
-
-@@ tab None returns
-A function that falls through without a `return` gives back `None`. So do in-place methods like `list.sort()` and `list.append()`.
-
-~~~python
-def find(nums, target):
-    for n in nums:
-        if n == target:
-            return n
-    # no match: returns None
-
-result = find([1, 2, 3], 9)
-print(result)   # None
-
-if result is not None:
-    print(result * 2)
-~~~
-
-The caller must check for `None` before using the result, or it crashes.
-
-Watch for the same trap with `sorted()` vs `sort()`:
-
-~~~python
-nums = [3, 1, 2]
-
-print(sorted(nums))   # [1, 2, 3], a new list
-print(nums.sort())    # None, sorts in place
-~~~
-
-@@ tab Wrong starting value
-Searching for a minimum from `best = 0` fails whenever every value is positive, because nothing is ever smaller than `0`.
-
-~~~python
-nums = [5, 2, 8]
-
-best = 0
-for n in nums:
-    if n < best:
-        best = n
-
-print(best)   # 0, wrong: nothing was ever smaller
-~~~
-
-Fix: start from `math.inf`, or let a built-in handle it.
-
-~~~python
-import math
-
-nums = [5, 2, 8]
-
-best = math.inf
-for n in nums:
-    if n < best:
-        best = n
-
-print(best)        # 2
-print(min(nums))   # 2, simpler
-~~~
-
-`range(len(x) - 1)` has the same shape of bug: it silently skips the last item. Loop over `x` directly, or use `enumerate`.
-
-@@ tab Floats and division
-Floats are approximations, so `==` can fail even when two values are "the same" mathematically.
-
-~~~python
-print(0.1 + 0.2)          # 0.30000000000000004
-print(0.1 + 0.2 == 0.3)   # False
-~~~
-
-Fix: compare with a tolerance.
-
-~~~python
-import math
-print(math.isclose(0.1 + 0.2, 0.3))   # True
-~~~
-
-Guard every division whose denominator can be zero, including `len(xs)` on empty input.
-
-~~~python
-def average(xs):
-    if not xs:
-        return 0.0
-    return sum(xs) / len(xs)
-
-print(average([]))        # 0.0
-print(average([2, 4]))    # 3.0
-~~~
-
-@@ tab Swallowed exceptions
-A bare `except:` (or `except Exception: pass`) hides every error, including typos and bugs you need to know about.
-
-~~~python
-def bad(robot):
-    try:
-        return robt.speed   # typo: never caught
-    except:
-        pass
-
-print(bad(object()))   # None, and no one knows why
-~~~
-
-Fix: catch only the exception you expect, and let the rest crash loudly.
-
-~~~python
-def parse_speed(text):
-    try:
-        return float(text)
-    except ValueError:
-        return None
-
-print(parse_speed("2.5"))    # 2.5
-print(parse_speed("fast"))   # None
-~~~
-
-@@ tab Forgotten state
-Every "start" needs a matching "stop". If one function sets a flag, another must clear it, or the object is stuck in that state forever.
-
-~~~python
-robot = {"busy": False}
-assignments = {}
-
-def assign(robot_id, task_id):
-    robot["busy"] = True
-    assignments[robot_id] = task_id
-
-def complete(robot_id):
-    assignments.pop(robot_id)   # clear the record...
-    robot["busy"] = False       # ...and the flag
-
-assign("R1", "T1")
-complete("R1")
-
-print(robot, assignments)   # {'busy': False} {}
-~~~
-
-When reviewing, trace each piece of state: where is it set, and where is it cleared?
-
-@@ tab Identity vs equality
-`==` compares **values**. `is` compares **identity**: whether two names point to the same object.
-
-~~~python
-a = [1, 2, 3]
-b = [1, 2, 3]
-
-print(a == b)   # True, same values
-print(a is b)   # False, different objects
-~~~
-
-Use `is` only for singletons: `None`, `True`, `False`, and enum members.
-
-~~~python
-value = None
-print(value is None)   # True
-~~~
+        self.tasks = []                  # fix: own list per instance
 ```
-## Code review process
 
-1. **Read first.** Explain what the code does before touching it.
-2. **Run it** with a simple example.
-3. **List the issues** you find.
-4. **Prioritise:** crashes → wrong results → latent bugs → readability → performance.
-5. **Fix one bug at a time**, running the code after each change.
-6. **Test each fix.**
-7. **Summarise** what changed, and what you'd do next.
+Forgetting to reset or update state.
+
+```python norun
+robot.busy = True    # bug: ...but never set back to False on completion
+
+robot.busy = False   # fix: reset when the task finishes
+```
 
 ## Exercises
 
@@ -1008,6 +870,5 @@ def same_status(a, b):
 
 ## Recap
 
-- Learn the eight patterns above until you spot them on sight.
-- Fix order: crashes → wrong results → latent bugs → readability → performance.
-- Read first, run, list issues out loud, fix one at a time, test, summarise.
+- Learn the ten patterns above until you spot them on sight.
+- Fix order: bugs → readability → performance.

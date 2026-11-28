@@ -691,8 +691,6 @@ function scrollToId(id) {
     const el = document.getElementById(id);
     if (!el) return;
     el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    el.classList.add('flash');
-    setTimeout(() => el.classList.remove('flash'), 1200);
 }
 
 async function route() {

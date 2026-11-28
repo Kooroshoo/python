@@ -114,8 +114,6 @@ button:disabled { cursor: default; }
 .content details[open] { padding-bottom: .9rem; }
 .content summary { cursor: pointer; font-weight: 600; }
 .content details > :not(summary) { margin-top: .5rem; }
-.flash { animation: flash 1.2s ease-out; }
-@keyframes flash { 0% { background: #fff7cc; } 100% { background: transparent; } }
 
 /* Tables */
 .table-wrap { overflow-x: auto; margin: 1.2rem 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); width: fit-content; max-width: 100%; }

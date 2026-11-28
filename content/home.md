@@ -1,6 +1,6 @@
 # Python Interview Prep in 7 Days
 
-One topic a day, minimum effort, maximum return.
+A focused seven-day plan covering what Python interviews test most.
 
 <div id="day-cards" class="day-cards"></div>
 

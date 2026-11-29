@@ -38,14 +38,14 @@ You're given a robot task scheduler, in one file:
 
 1. Find, prioritize and fix the issues.
 2. **Optional:** add a few quick tests for the key cases.
-3. **Extension:** make the robot-selection rule configurable (e.g. nearest or highest battery).
+3. **Extension:** support a second way to pick a robot, e.g. highest battery first. Nearest stays the default.
 @@ followup
-<details><summary>What happens with 10,000 tasks and 500 robots? How would you speed it up?</summary>
+<details><summary>With 10,000 tasks and 500 robots, what gets slow, and how would you fix it?</summary>
 
 Every call re-sorts all tasks and checks every robot for every task. Keep pending tasks in a heap, track idle robots in a set, and compute each robot's trip cost once per task.
 </details>
 
-<details><summary>Why is <code>status</code> a string a problem? What would you use instead?</summary>
+<details><summary><code>status</code> is a plain string. What can go wrong, and what would you use instead?</summary>
 
 Typos like `"asigned"` silently break the logic. Use an `Enum`.
 </details>
@@ -60,7 +60,7 @@ Assign in one place and change the task's status in the same step. With threads,
 Inheritance and polymorphism: give `Robot` a `cost_per_metre()` method returning 0.5, and a `HeavyRobot(Robot)` subclass that overrides it to return 1.0. The scheduler calls `robot.cost_per_metre()` instead of a hardcoded `0.5`, so it works with any robot type without knowing which one it has.
 </details>
 
-<details><summary>How would you create different robot types without <code>if kind == ...</code> everywhere?</summary>
+<details><summary>How would you create different kinds of robots in one place, instead of repeating setup code everywhere?</summary>
 
 A Factory: one function, `make_robot(kind, id, position)`, that knows how each kind is configured. Callers ask for a kind and never build robots by hand, so adding a new type is a change in one place.
 </details>
@@ -377,19 +377,19 @@ You're given a robot charging station, in one file:
 
 1. Find, prioritize and fix the issues.
 2. **Optional:** add a few quick tests for the key cases.
-3. **Extension:** add `subscribe(callback)`, called with a robot's id when it finishes.
+3. **Extension:** let other code be notified when a robot finishes charging: `subscribe(callback)` calls `callback(robot_id)`.
 @@ followup
-<details><summary>Why is <code>list.pop(0)</code> a problem? What would you use?</summary>
+<details><summary>The queue uses <code>list.pop(0)</code>. Why is that slow, and what would you use instead?</summary>
 
 It's O(n): every remaining item shifts down one slot. `collections.deque` with `popleft()` is O(1).
 </details>
 
-<details><summary>How would you make <code>wait_time</code> more accurate?</summary>
+<details><summary><code>wait_time</code> is a rough guess. What would make it more accurate?</summary>
 
 Take into account the current battery of each robot ahead and how many chargers run in parallel. It's still an estimate, so say so.
 </details>
 
-<details><summary>What if two threads call <code>request()</code> at the same time?</summary>
+<details><summary>What can go wrong if two threads call <code>request()</code> at the same time?</summary>
 
 Both can see a free charger and both take it. Put a `threading.Lock` around the check-and-assign.
 </details>
@@ -622,24 +622,24 @@ You're given a robot that follows a path, in one file:
 1. Find, prioritize and fix the issues.
 2. Implement the `speed` property: reject values ≤ 0, also when changed later.
 3. **Optional:** add a few quick tests for the key cases.
-4. **Extension:** add `eta()`: the remaining time in seconds.
+4. **Extension:** add an `eta()` method that returns the estimated time left, in seconds, to finish the path.
 @@ followup
-<details><summary>Why <code>atan2</code> instead of <code>atan</code>?</summary>
+<details><summary>Why use <code>atan2</code> instead of <code>atan</code> for the heading?</summary>
 
 `atan(dy / dx)` only returns -90° to 90° and crashes when `dx` is 0. `atan2(dy, dx)` handles every direction.
 </details>
 
-<details><summary>Why not compare floats with <code>==</code>?</summary>
+<details><summary>Why shouldn't you compare floats with <code>==</code>?</summary>
 
 Rounding errors mean a computed float almost never equals a value exactly. Compare with a tolerance.
 </details>
 
-<details><summary>If <code>dt</code> is large, the robot skips past waypoints. How would you handle leftover movement?</summary>
+<details><summary>With a large <code>dt</code>, the robot can pass a waypoint in one step. What should happen to the leftover movement?</summary>
 
 When a waypoint is reached, subtract that distance from the move and keep going toward the next waypoint in the same step.
 </details>
 
-<details><summary>How would you log every <code>step()</code> call without editing <code>step()</code>?</summary>
+<details><summary>How would you log every <code>step()</code> call without changing <code>step()</code> itself?</summary>
 
 A Decorator: a function that wraps `step`, logs the arguments and result, and calls the original. Apply it with `@log_calls` above the method. The movement logic stays untouched.
 </details>
@@ -872,24 +872,24 @@ You're given a warehouse inventory system, split across two files:
 1. Find, prioritize and fix the issues.
 2. Implement `Inventory.transaction()`: restore the stock if the block raises.
 3. **Optional:** add a few quick tests for the key cases.
-4. **Extension:** make `pick_list` return `{shelf: [(sku, qty), ...]}`.
+4. **Extension:** make `pick_list` also say what to pick on each shelf, e.g. `{"A1": [("bolt", 3)]}`.
 @@ followup
-<details><summary>Why is storing the caller's <code>items</code> dict directly risky?</summary>
+<details><summary><code>create_order</code> stores the caller's dict as-is. Why is that risky?</summary>
 
 The order and the caller share one dict. If the caller changes it later, the order changes too. Store `dict(items)`.
 </details>
 
-<details><summary><code>create_order</code> returns <code>None</code> on failure. Is that a good API? What else could you do?</summary>
+<details><summary><code>create_order</code> returns <code>None</code> when it fails. What's wrong with that, and what's better?</summary>
 
 `None` hides the reason and is easy to ignore. Raise a specific exception such as `InsufficientStock`.
 </details>
 
-<details><summary>How would you keep stock correct if two orders are created at the same time?</summary>
+<details><summary>Two orders are created at the same time. How could the stock go wrong, and how do you prevent it?</summary>
 
 Both can pass the stock check before either removes anything. Make check-and-remove atomic with a lock or a single conditional database update.
 </details>
 
-<details><summary>A legacy system sends orders as <code>{"line_items": [{"sku": ..., "qty": ...}]}</code>. How do you support it?</summary>
+<details><summary>An old system sends orders in a different format (<code>{"line_items": [...]}</code>). How do you accept them without changing <code>create_order</code>?</summary>
 
 An Adapter: a small function that converts the legacy shape into the `{sku: qty}` dict `create_order()` already accepts. Nothing else needs to know the legacy format exists.
 </details>
@@ -1189,17 +1189,17 @@ You're asked to build a fleet monitor, split across two files:
 2. Implement it (30 min).
 3. Write tests for: out-of-order events, a task that never ends (15 min).
 @@ followup
-<details><summary>Why did you pick that data structure for events?</summary>
+<details><summary>Which data structures did you use for events, and why?</summary>
 
 A dict of lists per robot: queries are always per robot, so lookup is O(1). `bisect.insort` keeps each list sorted even when events arrive late.
 </details>
 
-<details><summary>How does <code>events_between</code> scale with 1 million events?</summary>
+<details><summary>How fast is <code>events_between</code> with 1 million events?</summary>
 
 `bisect` finds both ends of the range in O(log n), then slices. No scan of every event.
 </details>
 
-<details><summary>How would you add a new event type without editing lots of code?</summary>
+<details><summary>How would you add a new event type with as few code changes as possible?</summary>
 
 Keep the valid kinds in one place (a set or an `Enum`). Adding a kind is then a one-line change.
 </details>

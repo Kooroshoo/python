@@ -1073,7 +1073,7 @@ class OrderPicker:
 **Crashes**
 
 4. `create_order()` → `KeyError` for an unknown SKU.
-5. `cancel()` → `KeyError` for an unknown order id.
+5. `cancel()` → bare `KeyError` for an unknown order id. Raise one with a clear message.
 
 **Latent bugs**
 
@@ -1234,9 +1234,8 @@ class FleetMonitor:
 
     def events_between(self, robot_id, start, end):
         events = self._events.get(robot_id, [])
-        times = [e.timestamp for e in events]
-        lo = bisect.bisect_left(times, start)
-        hi = bisect.bisect_right(times, end)
+        lo = bisect.bisect_left(events, start, key=lambda e: e.timestamp)
+        hi = bisect.bisect_right(events, end, key=lambda e: e.timestamp)
         return events[lo:hi]
 
     def silent_robots(self, now, timeout):
@@ -1262,8 +1261,5 @@ class FleetMonitor:
 
 **Say this out loud:** if a robot starts a task but never finishes it, `busy_time` ignores that unfinished task. The spec doesn't say what to do, so tell the interviewer your choice and ask if it's what they expect.
 
-**Could be better (mention if asked)**
-
-- `events_between` builds a list of every timestamp on each call, which is O(n). Keeping a second list of just the timestamps alongside the events avoids that.
-- Event kinds are plain strings, so a typo like `"heartbaet"` is only caught at runtime. An `Enum` makes them fixed.
+**Could be better (mention if asked):** event kinds are plain strings, so a typo like `"heartbaet"` is only caught at runtime. An `Enum` makes them fixed.
 ```

@@ -30,45 +30,35 @@ time: 60 min
 timer: 60
 file: scheduler.py
 @@ prompt
-You're given a robot task scheduler that assigns delivery tasks to idle robots. The codebase is split across four files:
+You're given a robot task scheduler that assigns delivery tasks to idle robots. The code is in one file:
 
-- `models.py`: defines the `Task` and `Robot` data
-- `queue.py`: holds the priority queue tasks wait in
-- `strategies.py`: calculates trip cost/affordability, and decides which idle robot gets a task
-- `scheduler.py`: brings it together, assigning tasks to robots and completing trips
+- `scheduler.py`: defines `Task` and `Robot`, and a `Scheduler` that gives each pending task (most urgent first) to the nearest idle robot that can afford the trip. Each metre costs 0.5% battery, and a robot must keep at least 10% after a trip.
 
 **Your tasks**
-- **Debug:** `models.py`, `queue.py`, and `scheduler.py` all have real bugs. Find and fix them.
-- **Implement:** `strategies.py` has two strategies marked `# IMPLEMENT` — `HighestBatteryFirst`, and `LoggingStrategy` (a Decorator around any strategy). `scheduler.py` is missing `cancel_task()`, marked the same way.
+
+1. Find, prioritize and fix the issues.
+2. Write tests for: priority order, low battery, no idle robots, completing a task.
+3. **Extension:** make the assignment rule pluggable (nearest robot vs. highest battery).
 @@ followup
 <details><summary>What happens with 10,000 tasks and 500 robots? How would you speed it up?</summary>
 
-The heap avoids re-sorting on every call, and the idle-robot `set` avoids scanning every robot. The remaining cost is finding the *nearest* idle robot for each task — a spatial index (grid buckets) would avoid scanning all idle robots too.
+Every `assign_all()` re-sorts all tasks and scans every robot for every task. Keep pending tasks in a heap (`heapq`) so you only pop what you need, track idle robots in a `set` instead of scanning all of them, and compute each robot's trip cost once per task instead of repeatedly inside the comparison.
 </details>
 
-<details><summary>Why is <code>status</code> as a string a problem?</summary>
+<details><summary>Why is <code>status</code> as a string a problem? What would you use instead?</summary>
 
-Typos (`"asigned"`) fail silently, and the set of valid values isn't documented. An `Enum` makes invalid states impossible and lets you define allowed transitions.
+A typo like `"asigned"` fails silently, and nothing documents the valid values. An `Enum` makes invalid states impossible to spell.
 </details>
 
 <details><summary>How would you make sure two robots never get the same task?</summary>
 
-Assignment happens in one place, and the task's status changes in the same step. With concurrency, add a lock around `assign_all` or use an atomic compare-and-set in the database (`UPDATE ... WHERE status = 'pending'`).
-</details>
-
-<details><summary>Which design pattern is <code>AssignmentStrategy</code>, and which one is <code>LoggingStrategy</code>?</summary>
-
-`AssignmentStrategy` is Strategy: the "how do I pick a robot" rule is pulled out of `assign_all` into swappable objects. `LoggingStrategy` is Decorator: it wraps another strategy and adds behaviour (logging) around it without changing its interface or touching its code.
-</details>
-
-<details><summary>Where would the Decorator pattern fit if you wanted to log every assignment decision?</summary>
-
-Exactly what `LoggingStrategy` does: wrap any `AssignmentStrategy`, delegate to it, log before/after. The caller can't tell the difference between a plain strategy and a decorated one — that's the point.
+Assignment happens in one place, and the task's status changes in the same step. With concurrency, put a lock around `assign_all()`, or use an atomic "update where status is pending" in the database.
 </details>
 @@ starter
 from dataclasses import dataclass
+import math
 
-# --- models
+
 @dataclass
 class Task:
     id: str
@@ -77,8 +67,6 @@ class Task:
     dropoff: tuple
     status: str = "pending"
 
-    def __lt__(self, other):
-        return self.priority < other.priority
 
 @dataclass
 class Robot:
@@ -87,121 +75,58 @@ class Robot:
     battery: float         # percent, 0-100
     current_task: Task = None
 
-# --- queue
-class TaskQueue:
-    """Keeps pending tasks ready to hand out, most urgent first."""
-    def __init__(self):
-        self._items = []
-
-    def push(self, task):
-        self._items.append(task)
-        self._items.sort(key=lambda t: -t.priority)
-
-    def pop(self):
-        while self._items:
-            task = self._items.pop(0)
-            if task.status == "pending":
-                return task
-        return None
-
-# --- strategies
-import math
-from abc import ABC, abstractmethod
-
-def trip_cost(robot, task):
-    """Distance from the robot to pickup, plus pickup to dropoff."""
-    to_pickup = math.dist(robot.position, task.pickup)
-    delivery = math.dist(task.pickup, task.dropoff)
-    return to_pickup + delivery
-
-def can_do(robot, task):
-    """Whether this robot can complete the trip and still keep enough battery."""
-    return robot.battery - trip_cost(robot, task) * 0.5 > 10
-
-class AssignmentStrategy(ABC):
-    """Picks which idle, affordable robot gets a task."""
-    @abstractmethod
-    def choose(self, candidates, task, cost_fn):
-        ...
-
-class LowestCostFirst(AssignmentStrategy):
-    """Give the task to whichever robot has the cheapest trip."""
-    def choose(self, candidates, task, cost_fn):
-        return max(candidates, key=lambda r: cost_fn(r, task))
-
-class HighestBatteryFirst(AssignmentStrategy):
-    """Prefer the robot with the most battery to spare."""
-    def choose(self, candidates, task, cost_fn):
-        # IMPLEMENT: return whichever candidate has the highest `battery`
-        raise NotImplementedError
-
-class LoggingStrategy(AssignmentStrategy):
-    """Decorator: wraps another strategy and logs every (task_id, robot_id) choice."""
-    def __init__(self, inner):
-        # IMPLEMENT: store `inner`, and start an empty `self.log` list
-        raise NotImplementedError
-
-    def choose(self, candidates, task, cost_fn):
-        # IMPLEMENT: delegate to self.inner.choose(...), append (task.id, chosen.id)
-        # to self.log, then return the chosen robot
-        raise NotImplementedError
-
-# --- scheduler
-class UnknownTaskError(KeyError):
-    """Raised by cancel_task() for an id that was never submitted."""
 
 class Scheduler:
-    def __init__(self, robots, tasks=[], strategy=None):
+    def __init__(self, robots, tasks=[]):
         self.robots = {r.id: r for r in robots}
         self.tasks = tasks
-        self._by_id = {t.id: t for t in self.tasks}
-        self._queue = TaskQueue()
-        for t in self.tasks:
-            self._queue.push(t)
-        self.strategy = strategy or LowestCostFirst()
 
     def add_task(self, task):
         self.tasks.append(task)
-        self._by_id[task.id] = task
-        self._queue.push(task)
 
     def pending(self):
         return [t for t in self.tasks if t.status == "pending"].sort(
             key=lambda t: t.priority, reverse=True
         )
 
+    def trip_cost(self, robot, task):
+        to_pickup = math.dist(robot.position, task.pickup)
+        delivery = math.dist(task.pickup, task.dropoff)
+        return to_pickup + delivery
+
+    def can_do(self, robot, task):
+        return robot.battery - self.trip_cost(robot, task) * 0.5 > 10
+
     def assign_all(self):
         assigned = []
-        for robot in self.robots.values():
-            if robot.current_task is not None:
-                continue
-            task = self._queue.pop()
-            if task is None:
-                continue
-            if can_do(robot, task):
-                robot.current_task = task
+        for task in self.pending():
+            best = None
+            for robot in self.robots.values():
+                if robot.current_task is None and self.can_do(robot, task):
+                    if best is None or self.trip_cost(robot, task) < self.trip_cost(best, task):
+                        best = robot
+            if best:
+                best.current_task = task
                 task.status = "assigned"
-                assigned.append((robot.id, task.id))
+                assigned.append((best.id, task.id))
         return assigned
 
     def complete(self, robot_id):
         robot = self.robots[robot_id]
         task = robot.current_task
-        robot.battery -= trip_cost(robot, task) * 0.5
+        robot.battery -= self.trip_cost(robot, task) * 0.5
         robot.position = task.dropoff
         task.status = "done"
 
-    def cancel_task(self, task_id):
-        # IMPLEMENT: mark the task's status "cancelled" — it should just be
-        # skipped next time it's popped from the queue, not removed from a
-        # list. Raise UnknownTaskError for an id that was never added.
-        raise NotImplementedError
 
 s = Scheduler([Robot("R1", (0, 0), 80), Robot("R2", (10, 0), 50)])
 s.add_task(Task("T1", 2, (1, 0), (5, 0)))
 s.add_task(Task("T2", 5, (9, 0), (9, 4)))
 print(s.assign_all())
 @@ tests
+def status(task):
+    return getattr(task.status, "value", task.status)
+
 def fleet():
     return Scheduler([Robot("R1", (0, 0), 80), Robot("R2", (10, 0), 50)])
 
@@ -210,13 +135,13 @@ def test_schedulers_do_not_share_tasks():
     a.add_task(Task("T1", 1, (0, 0), (1, 0)))
     assert Scheduler([]).tasks == []
 
-def test_pending_is_sorted_most_urgent_first():
+def test_pending_is_most_urgent_first():
     s = fleet()
     for tid, prio in [("A", 1), ("B", 5), ("C", 3), ("D", 5)]:
         s.add_task(Task(tid, prio, (0, 0), (1, 0)))
     assert [t.id for t in s.pending()] == ["B", "D", "C", "A"]
 
-def test_urgent_task_gets_cheapest_robot():
+def test_urgent_task_gets_nearest_robot():
     s = fleet()
     s.add_task(Task("T1", 2, (1, 0), (5, 0)))
     s.add_task(Task("T2", 5, (9, 0), (9, 4)))
@@ -246,7 +171,7 @@ def test_complete_updates_robot_and_task():
     s.assign_all()
     s.complete("R1")
     robot = s.robots["R1"]
-    assert task.status == "done"
+    assert status(task) == "done"
     assert robot.position == (0, 10) and robot.battery == 75
     assert robot.current_task is None
 
@@ -262,57 +187,26 @@ def test_complete_idle_robot_raises_value_error():
     with raises(ValueError):
         fleet().complete("R1")
 
-def test_default_strategy_is_lowest_cost_first():
-    assert isinstance(fleet().strategy, LowestCostFirst)
-    assert isinstance(LowestCostFirst(), AssignmentStrategy)
-
-def test_strategy_can_be_swapped_for_highest_battery_first():
-    s = Scheduler([Robot("weak", (0, 0), 95), Robot("strong", (0, 0), 20)],
-                  strategy=HighestBatteryFirst())
-    s.add_task(Task("T1", 1, (0, 0), (0, 2)))
-    assert s.assign_all() == [("weak", "T1")]
-
-def test_logging_strategy_wraps_another_and_records_choices():
-    s = Scheduler([Robot("R1", (0, 0), 80)], strategy=LoggingStrategy(LowestCostFirst()))
-    s.add_task(Task("T1", 1, (0, 0), (1, 0)))
-    s.assign_all()
-    assert s.strategy.log == [("T1", "R1")]
-
-def test_scheduler_tracks_idle_robots_in_a_set():
+def test_duplicate_task_id_is_rejected():
     s = fleet()
-    assert isinstance(s._idle, set) and s._idle == {"R1", "R2"}
     s.add_task(Task("T1", 1, (0, 0), (1, 0)))
-    s.assign_all()
-    assert "R1" not in s._idle
-
-def test_queue_is_heap_backed():
-    assert hasattr(fleet()._queue, "_heap")
-
-def test_task_status_is_a_str_enum():
-    t = Task("T1", 1, (0, 0), (1, 0))
-    assert isinstance(t.status, TaskStatus)
-    assert t.status == "pending"          # str-enum: still compares equal to the raw string
-
-def test_task_implements_lt_so_more_urgent_sorts_first():
-    low = Task("A", 1, (0, 0), (1, 0))
-    high = Task("B", 5, (0, 0), (1, 0))
-    assert high < low
-    assert not (low < high)
-
-def test_cancel_unknown_task_raises_custom_error():
-    with raises(UnknownTaskError):
-        fleet().cancel_task("nope")
+    with raises(ValueError):
+        s.add_task(Task("T1", 5, (0, 0), (1, 0)))
 @@ solution
 from dataclasses import dataclass
-from typing import Optional
 from enum import Enum
+from typing import Optional
+import math
 
-# --- models
-class TaskStatus(str, Enum):               # invalid states can't be spelled wrong
+BATTERY_PER_METRE = 0.5
+MIN_BATTERY_AFTER_TRIP = 10
+
+
+class Status(str, Enum):
     PENDING = "pending"
     ASSIGNED = "assigned"
     DONE = "done"
-    CANCELLED = "cancelled"
+
 
 @dataclass
 class Task:
@@ -320,10 +214,8 @@ class Task:
     priority: int          # 1 (low) .. 5 (urgent)
     pickup: tuple
     dropoff: tuple
-    status: TaskStatus = TaskStatus.PENDING
+    status: Status = Status.PENDING
 
-    def __lt__(self, other):
-        return self.priority > other.priority   # fix: more urgent sorts first in a min-heap
 
 @dataclass
 class Robot:
@@ -332,121 +224,52 @@ class Robot:
     battery: float         # percent, 0-100
     current_task: Optional[Task] = None
 
-# --- queue
-import heapq
-import itertools
 
-class TaskQueue:
-    """Heapq-backed: push/pop are O(log n), no full re-sort on every call."""
-    def __init__(self):
-        self._heap = []
-        self._counter = itertools.count()      # tie-break: insertion order
+# Extension: interchangeable assignment rules (Strategy pattern)
+def nearest_robot(candidates, task, cost):
+    return min(candidates, key=lambda r: cost(r, task))
 
-    def push(self, task):
-        heapq.heappush(self._heap, (-task.priority, next(self._counter), task))
+def highest_battery(candidates, task, cost):
+    return max(candidates, key=lambda r: r.battery)
 
-    def pop(self):
-        """Pop the single most urgent still-pending task; skip stale (cancelled) entries."""
-        while self._heap:
-            _, _, task = heapq.heappop(self._heap)
-            if task.status == TaskStatus.PENDING:
-                return task
-        return None
-
-# --- strategies
-import math
-from abc import ABC, abstractmethod
-
-BATTERY_PER_METRE = 0.5
-MIN_BATTERY_AFTER_TRIP = 10
-
-def trip_cost(robot, task):
-    """Distance from the robot to pickup, plus pickup to dropoff."""
-    to_pickup = math.dist(robot.position, task.pickup)
-    delivery = math.dist(task.pickup, task.dropoff)
-    return to_pickup + delivery
-
-def can_do(robot, task):
-    """Whether this robot can complete the trip and still keep enough battery."""
-    remaining = robot.battery - trip_cost(robot, task) * BATTERY_PER_METRE
-    return remaining >= MIN_BATTERY_AFTER_TRIP                         # "at least 10%"
-
-class AssignmentStrategy(ABC):
-    """Picks which idle, affordable robot gets a task."""
-    @abstractmethod
-    def choose(self, candidates, task, cost_fn):
-        ...
-
-class LowestCostFirst(AssignmentStrategy):
-    """Today's default: give the task to whichever robot has the cheapest trip."""
-    def choose(self, candidates, task, cost_fn):
-        return min(candidates, key=lambda r: cost_fn(r, task))   # fix: min, not max
-
-class HighestBatteryFirst(AssignmentStrategy):
-    """Prefer the robot with the most battery to spare."""
-    def choose(self, candidates, task, cost_fn):
-        return max(candidates, key=lambda r: r.battery)
-
-class LoggingStrategy(AssignmentStrategy):
-    """Decorator: wraps another strategy and logs every choice it makes."""
-    def __init__(self, inner):
-        self.inner = inner
-        self.log = []
-
-    def choose(self, candidates, task, cost_fn):
-        chosen = self.inner.choose(candidates, task, cost_fn)
-        self.log.append((task.id, chosen.id))
-        return chosen
-
-# --- scheduler
-class UnknownTaskError(KeyError):
-    """Raised by cancel_task() for an id that was never submitted."""
 
 class Scheduler:
-    def __init__(self, robots, tasks=None, strategy=None):
+    def __init__(self, robots, tasks=None, choose=nearest_robot):
         self.robots = {r.id: r for r in robots}
-        self._idle = {r.id for r in robots}                 # tracked set, not scanned every call
-        self.tasks = list(tasks) if tasks else []           # no shared default
-        self._by_id = {t.id: t for t in self.tasks}
-        self._queue = TaskQueue()
-        for t in self.tasks:
-            self._queue.push(t)
-        self.strategy = strategy or LowestCostFirst()
+        self.tasks = []
+        self.choose = choose
+        for task in tasks or []:
+            self.add_task(task)
 
     def add_task(self, task):
+        if any(t.id == task.id for t in self.tasks):
+            raise ValueError(f"duplicate task id {task.id}")
         self.tasks.append(task)
-        self._by_id[task.id] = task
-        self._queue.push(task)
-
-    def cancel_task(self, task_id):
-        """Lazy-delete — the task is just skipped next time it's popped."""
-        if task_id not in self._by_id:
-            raise UnknownTaskError(task_id)
-        self._by_id[task_id].status = TaskStatus.CANCELLED
 
     def pending(self):
-        pending = [t for t in self.tasks if t.status == TaskStatus.PENDING]
-        return sorted(pending, key=lambda t: t.priority, reverse=True)   # sort() returned None
+        return sorted((t for t in self.tasks if t.status == Status.PENDING),
+                      key=lambda t: t.priority, reverse=True)
+
+    def trip_cost(self, robot, task):
+        to_pickup = math.dist(robot.position, task.pickup)
+        delivery = math.dist(task.pickup, task.dropoff)
+        return to_pickup + delivery
+
+    def can_do(self, robot, task):
+        remaining = robot.battery - self.trip_cost(robot, task) * BATTERY_PER_METRE
+        return remaining >= MIN_BATTERY_AFTER_TRIP
 
     def assign_all(self):
         assigned = []
-        still_pending = []
-        while True:
-            task = self._queue.pop()                                      # heap pop, not a full re-sort
-            if task is None:
-                break
-            candidates = [self.robots[rid] for rid in self._idle
-                          if can_do(self.robots[rid], task)]
+        for task in self.pending():
+            candidates = [r for r in self.robots.values()
+                          if r.current_task is None and self.can_do(r, task)]
             if not candidates:
-                still_pending.append(task)
                 continue
-            best = self.strategy.choose(candidates, task, trip_cost)
+            best = self.choose(candidates, task, self.trip_cost)
             best.current_task = task
-            task.status = TaskStatus.ASSIGNED
-            self._idle.discard(best.id)
+            task.status = Status.ASSIGNED
             assigned.append((best.id, task.id))
-        for task in still_pending:
-            self._queue.push(task)                                        # still pending, retry next call
         return assigned
 
     def complete(self, robot_id):
@@ -454,36 +277,45 @@ class Scheduler:
         task = robot.current_task
         if task is None:
             raise ValueError(f"robot {robot_id} has no task")
-        robot.battery -= trip_cost(robot, task) * BATTERY_PER_METRE
+        robot.battery -= self.trip_cost(robot, task) * BATTERY_PER_METRE
         robot.position = task.dropoff
-        task.status = TaskStatus.DONE
-        robot.current_task = None                                          # robot is idle again
-        self._idle.add(robot_id)
+        task.status = Status.DONE
+        robot.current_task = None
+
 
 s = Scheduler([Robot("R1", (0, 0), 80), Robot("R2", (10, 0), 50)])
 s.add_task(Task("T1", 2, (1, 0), (5, 0)))
 s.add_task(Task("T2", 5, (9, 0), (9, 4)))
 print(s.assign_all())
 @@ hint
-- What does `list.sort()` actually return?
-- `TaskQueue._items.pop(0)` — what's the Big-O of popping from the front of a list? What does `heapq` give you instead?
-- `LowestCostFirst` uses `max()` — is that what "lowest cost" means?
-- `Task.__lt__` compares `self.priority < other.priority` — trace through what that means for a min-heap ordered by priority.
-- What should `complete()` do if the robot has no task?
-- After `complete()` runs, is the robot usable again?
-- Re-read "at least 10%" — does `>` match that?
-- What happens if you create two `Scheduler()` objects without passing `tasks`?
-- Instead of scanning every robot to find idle ones, what could you track incrementally?
-- Which built-in ABC decorator forces a subclass to implement a method before it can be instantiated?
-- `assign_all()` currently never reads `self.strategy` at all — where should it be called?
+- What does `list.sort()` return?
+- What happens when you call `complete()` on a robot with no task?
+- After `complete()`, can the robot take another task?
+- Re-read "at least 10%". Does `> 10` match that?
+- What happens if you create two `Scheduler` objects without passing `tasks`?
+- What happens if two tasks share an id?
 @@ notes
-**Issues in priority order:** (1) crash: `pending()` returns `None` because `list.sort()` returns `None`; (2) crash: `complete()` on an idle robot raises `AttributeError` instead of a clear `ValueError`; (3) wrong result: the robot is never freed (`current_task` isn't reset); (4) wrong result: `> 10` contradicts "at least 10%"; (5) wrong result: `LowestCostFirst` uses `max()`, picking the most expensive robot; (6) wrong result: `Task.__lt__` sorts less-urgent first; (7) latent: mutable default `tasks=[]`; (8) design: `current_task: Task = None` should be `Optional[Task]`, magic numbers should be named constants, and status strings should be an `Enum`.
+**Crashes**
+1. `pending()` returns `None`: `list.sort()` sorts in place and returns `None`, so `assign_all()` crashes. Use `sorted(...)`.
+2. `complete()` crashes with `AttributeError` if the robot has no task. Raise a clear `ValueError` instead.
 
-**Data structure:** `TaskQueue` using a list with `pop(0)` and a full re-sort on every push is O(n) and O(n log n) respectively, on *every single call*. `heapq` makes both O(log n). Tracking idle robots in a `self._idle` set turns "scan every robot" into "look up/remove/add in O(1)" — same idea, applied twice.
+**Wrong results**
+3. `complete()` never clears `robot.current_task`, so the robot stays busy forever.
+4. `can_do()` uses `> 10`, but the rule is "at least 10%". Use `>=`.
 
-**OOP/design:** `AssignmentStrategy` is Strategy — pulling "which robot wins" out of `assign_all` into swappable objects. `LoggingStrategy` is Decorator — it wraps any other strategy and adds logging without changing what it does or touching its code. `Task.__lt__` lets two `Task`s compare directly, but the heap still carries a counter — with equal priorities, `__lt__` alone can't break the tie without extra information, which is exactly why the counter stays even after `__lt__` exists.
+**Latent bugs**
+5. `tasks=[]` is a mutable default, shared between schedulers.
+6. `current_task: Task = None` should be `Optional[Task] = None`.
+7. Duplicate task ids are accepted.
 
-**Pythonic/testing:** a custom `UnknownTaskError(KeyError)` is still a `KeyError` to any caller that catches that, but it documents *why* — more useful than a bare `KeyError` in a traceback.
+**Design**
+8. Status strings should be an `Enum` (typos like `"asigned"` silently break logic).
+9. Magic numbers `0.5` and `10` should be named constants.
+10. `trip_cost` is computed repeatedly in the inner loop.
+11. `if best:` reads better as `if best is not None:`.
+12. Sorting every task on every call is fine for small numbers. Use a heap for many tasks.
+
+**Extension:** pass the rule in as a function (`choose=nearest_robot` or `choose=highest_battery`). That's the Strategy pattern: new rules plug in without touching `assign_all()`.
 @@@
 title: Mock 2 · Charging station
 kind: mock
@@ -491,11 +323,15 @@ time: 60 min
 timer: 60
 file: charging.py
 @@ prompt
-You're given a charging station that queues robots when every charger is busy. `tick(minutes)` advances simulated time; robots that reach 100% leave automatically and free up their charger for whoever's next in line.
+You're given a charging station that charges robots on a fixed number of chargers. The code is in one file:
+
+- `charging.py`: queues robots when every charger is busy, charges them on each `tick(minutes)`, and hands a free charger to the next robot in line once one reaches 100%
 
 **Your tasks**
-- **Debug:** find and fix the bugs — some crash immediately, others silently produce the wrong result.
-- **Implement:** `tick()` is marked `# IMPLEMENT` — it should also tell the caller which robots just finished charging.
+
+1. Find, prioritize and fix the issues.
+2. Write tests for: queueing, a robot finishing, a robot leaving early.
+3. **Extension:** return the list of robots that finished charging from `tick()`.
 @@ followup
 <details><summary>Why is <code>list.pop(0)</code> a problem for the queue? What would you use instead?</summary>
 
@@ -531,8 +367,6 @@ class ChargingStation:
             self.queue.append((robot_id, battery))
 
     def tick(self, minutes):
-        # IMPLEMENT: callers need to know who just finished charging — collect
-        # and return a list of robot ids that reach 100% this tick.
         for robot_id in self.charging:
             self.charging[robot_id] += self.charge_rate * minutes
             if self.charging[robot_id] >= 100:
@@ -606,7 +440,7 @@ def test_tick_charges_robots_by_rate_times_minutes():
     s.tick(2)
     assert s.charging["R1"] == 70
 
-def test_tick_removes_and_returns_robots_that_finish():
+def test_extension_tick_returns_robots_that_finish():
     s = station(rate=100)
     s.request("R1", battery=50)
     finished = s.tick(1)
@@ -728,11 +562,15 @@ time: 60 min
 timer: 60
 file: path_follower.py
 @@ prompt
-You're given a robot that follows a list of `(x, y)` waypoints at constant speed. `step(dt)` advances it for `dt` seconds; `waypoints[0]` is its starting position.
+You're given a robot that follows a path of `(x, y)` waypoints at constant speed, starting at `waypoints[0]`. The code is in one file:
+
+- `path_follower.py`: moves the robot towards each waypoint in turn with `step(dt)`, and reports its heading, the distance left, and whether it's done
 
 **Your tasks**
-- **Debug:** find and fix the bugs — most are about floating-point and geometry edge cases, not control flow.
-- **Implement:** add `eta()`, marked `# IMPLEMENT` — the estimated remaining time, in seconds, to finish the path.
+
+1. Find, prioritize and fix the issues.
+2. Test: straight line, a target directly above (vertical), overshoot, calling `step` after done.
+3. **Extension:** add `eta()` returning the remaining time in seconds.
 @@ followup
 <details><summary>Why <code>math.atan2</code> instead of <code>math.atan</code>?</summary>
 
@@ -792,10 +630,6 @@ class PathFollower:
         for i in range(self.index, len(self.waypoints) - 2):
             total += math.dist(self.waypoints[i], self.waypoints[i + 1])
         return total
-
-    def eta(self):
-        # IMPLEMENT: remaining time in seconds at the current speed
-        raise NotImplementedError
 
     def done(self):
         return self.index == len(self.waypoints)
@@ -859,7 +693,7 @@ def test_remaining_distance_zero_when_done():
     f.step(1)
     assert f.remaining_distance() == 0
 
-def test_eta_uses_remaining_distance_and_speed():
+def test_extension_eta_uses_remaining_distance_and_speed():
     f = PathFollower([(0, 0), (10, 0)], speed=2)
     assert f.eta() == 5.0
 
@@ -954,454 +788,246 @@ time: 60 min
 timer: 60
 file: inventory.py
 @@ prompt
-You're given a warehouse inventory system that reserves and releases stock for orders. The codebase is split across four files:
+You're given a warehouse inventory system that tracks stock and the orders that use it. The code is in one file:
 
-- `models.py`: defines the `Order` data
-- `observers.py`: notifies subscribers when stock changes
-- `reporting.py`: reports low stock and most-requested items
-- `inventory.py`: brings it together, reserving, picking, and cancelling stock for orders
+- `inventory.py`: an `Inventory` that stores how many of each item (SKU) there are and which shelf it's on, and an `OrderPicker` that creates orders (taking their stock), cancels them (returning it), and builds a pick list telling a robot which shelves to visit.
 
 **Your tasks**
-- **Debug:** `models.py` and `inventory.py` both have real bugs. Find and fix them.
-- **Implement:** `observers.py`'s `ThrottledMixin`/`LowStockAlerter`, `reporting.py`'s `top_requested()`, `models.py`'s `from_legacy_dict()`, and `inventory.py`'s `restock()`/`total_reserved` are all marked `# IMPLEMENT`.
-- **Refactor:** `inventory.py`'s `reserve()` should validate and mutate state as two separate, testable steps, and roll back cleanly if anything fails partway through.
+
+1. Find, prioritize and fix the issues.
+2. Test: restocking, cancelling an order, two SKUs on the same shelf, ordering an unknown SKU.
+3. **Extension:** make `pick_list` return shelves **with** the items and quantities to pick at each.
 @@ followup
-<details><summary>Two pickers reserve the last item at the same moment. What goes wrong and how do you fix it?</summary>
+<details><summary>Why is storing the caller's <code>items</code> dict directly risky?</summary>
 
-Both see `available >= qty` before either writes: a race condition. Make check-and-reserve atomic with a lock, or a single conditional database update (`UPDATE stock SET reserved = reserved + q WHERE qty - reserved >= q`).
+The order and the caller share the same dict. If the caller changes it later, the order silently changes too. Store a copy: `dict(items)`.
 </details>
 
-<details><summary>What if different customers needed different fulfilment priority rules (first-come-first-served vs largest-order-first)? How would you support that without an if/elif chain?</summary>
+<details><summary><code>create_order</code> returns <code>None</code> on failure. Is that a good API? What else could you do?</summary>
 
-The Strategy pattern: pass in a `policy` object (or function) that picks which pending reservation to fulfil first, instead of hardcoding one rule inside `reserve`. New policies plug in without touching `Inventory`.
+`None` hides the reason and is easy to forget to check. Raise a specific exception such as `InsufficientStock(sku)` so the caller knows exactly what went wrong.
 </details>
 
-<details><summary>Why might <code>reserve</code> leave things half-done, and how do you prevent it?</summary>
+<details><summary>How would you keep stock correct if two orders are created at the same time?</summary>
 
-If an exception happens partway through the loop, some SKUs are reserved and others aren't. `_atomic()` snapshots `reserved` first and rolls back if anything raises — all-or-nothing without validating every possible failure in advance.
-</details>
-
-<details><summary>Why keep <code>reserved</code> as a separate dict instead of just subtracting from <code>stock</code> directly?</summary>
-
-Subtracting immediately would lose the distinction between "on the shelf" and "promised to someone." Keeping two dicts (`stock`, `reserved`) means `available()` is just a subtraction, `pick()` can finalise a reservation without guessing, and cancelling only touches `reserved`, never `stock`.
-</details>
-
-<details><summary>A legacy warehouse system hands you orders shaped like <code>{"line_items": [{"sku": ..., "qty": ...}]}</code> instead of your <code>items</code> dict. How do you integrate it without changing <code>Inventory</code>?</summary>
-
-Adapter: `Order.from_legacy_dict()` translates the legacy shape into an `Order` your code already understands, at the boundary. `Inventory` never needs to know the legacy format exists.
+Both could pass the stock check before either removes anything. Make check-and-remove one atomic step: a lock around `create_order`, or a single conditional database update.
 </details>
 @@ starter
-from dataclasses import dataclass
+class Inventory:
+    def __init__(self):
+        self.stock = {}          # sku -> quantity
+        self.locations = {}      # sku -> shelf id
 
-# --- models
-@dataclass
-class Order:
-    id: str
-    items: dict            # sku -> quantity
-    status: str = "open"
+    def add(self, sku, qty, shelf):
+        self.stock[sku] = qty
+        self.locations[sku] = shelf
 
-    def total_qty(self):
-        return len(self.items)
+    def remove(self, sku, qty):
+        self.stock[sku] -= qty
 
-def duplicate_order(order, new_id):
-    """Create a copy of `order` with a new id, e.g. for a repeat purchase."""
-    return Order(new_id, order.items, "open")
 
-# --- observers
-from abc import ABC, abstractmethod
+class OrderPicker:
+    def __init__(self, inventory):
+        self.inventory = inventory
+        self.orders = {}
+        self.next_id = 0
 
-class InventoryObserver(ABC):
-    """Gets told about every reserve/pick/cancel event."""
-    @abstractmethod
-    def on_event(self, kind, order):
-        ...
+    def create_order(self, items):          # items: {sku: qty}
+        for sku, qty in items.items():
+            if self.inventory.stock[sku] < qty:
+                return None
+        self.next_id += 1
+        self.orders[self.next_id] = items
+        for sku, qty in items.items():
+            self.inventory.remove(sku, qty)
+        return self.next_id
 
-class AuditLogger(InventoryObserver):
-    """Records every event, in order."""
-    events = []
+    def pick_list(self, order_id):
+        items = self.orders[order_id]
+        shelves = {}
+        for sku in items:
+            shelf = self.inventory.locations[sku]
+            shelves[shelf] = sku
+        return sorted(shelves)
 
-    def on_event(self, kind, order):
-        self.events.append((kind, order.id))
+    def cancel(self, order_id):
+        items = self.orders.pop(order_id)
+        for sku, qty in items.items():
+            self.inventory.add(sku, qty, self.inventory.locations[sku])
 
-# --- reporting
-class ReportingMixin:
     def low_stock(self, threshold=5):
-        return [sku for sku, qty in self.stock.items() if qty < threshold]
+        return [sku for sku in self.inventory.stock if self.inventory.stock[sku] < threshold]
 
-# --- inventory
-class Inventory(ReportingMixin):
-    def __init__(self, stock={}):
-        self.stock = stock          # sku -> quantity on the shelf
-        self.reserved = {}          # sku -> quantity promised to orders
-        self.observers = []
 
-    def subscribe(self, observer):
-        self.observers.append(observer)
-
-    def _notify(self, kind, order):
-        for observer in self.observers:
-            observer.on_event(kind, order)
-
-    def available(self, sku):
-        return self.stock[sku] - self.reserved.get(sku, 0)
-
-    def can_fulfil(self, order):
-        for sku, qty in order.items.items():
-            if self.available(sku) > qty:
-                return True
-        return False
-
-    def reserve(self, order):
-        if not self.can_fulfil(order):
-            raise ValueError(f"cannot fulfil {order.id}")
-        for sku, qty in order.items.items():
-            self.reserved[sku] = qty
-        order.status = "reserved"
-        self._notify("reserved", order)
-
-    def pick(self, order):
-        for sku, qty in order.items.items():
-            self.stock[sku] -= qty
-        order.status = "picked"
-        self._notify("picked", order)
-
-    def cancel(self, order):
-        for sku, qty in order.items.items():
-            self.reserved[sku] -= qty
-        order.status = "cancelled"
-        self._notify("cancelled", order)
-
-inv = Inventory({"bolt": 10, "nut": 4})
-o1 = Order("O1", {"bolt": 6})
-o2 = Order("O2", {"bolt": 3, "nut": 5})
-inv.reserve(o1)
-print(inv.can_fulfil(o2))   # expected False: there are only 4 nuts
+inv = Inventory()
+inv.add("bolt", 10, "A1")
+inv.add("nut", 4, "A1")
+picker = OrderPicker(inv)
+order = picker.create_order({"bolt": 3, "nut": 2})
+print(picker.pick_list(order))
 @@ tests
-def test_total_qty_sums_quantities_not_sku_count():
-    o = Order("O1", {"a": 3, "b": 5})
-    assert o.total_qty() == 8
-
-def test_duplicate_order_does_not_share_items_dict():
-    original = Order("O1", {"bolt": 5})
-    copy = duplicate_order(original, "O2")
-    copy.items["bolt"] = 999
-    assert original.items["bolt"] == 5
-
-def test_from_legacy_dict_adapts_line_items():
-    legacy = {"order_id": "L1", "line_items": [{"sku": "bolt", "qty": 3}, {"sku": "nut", "qty": 2}]}
-    order = Order.from_legacy_dict(legacy)
-    assert order.id == "L1"
-    assert order.items == {"bolt": 3, "nut": 2}
-    assert order.status == "open"
-
-def test_inventories_do_not_share_stock():
-    a = Inventory()
-    a.stock["x"] = 1
-    assert Inventory().stock == {}
-
-def test_unknown_sku_has_zero_available():
-    assert Inventory({"a": 1}).available("zzz") == 0
-
-def test_can_fulfil_exact_quantity():
-    assert Inventory({"a": 2}).can_fulfil(Order("O1", {"a": 2})) is True
-
-def test_can_fulfil_checks_every_line():
-    inv = Inventory({"a": 5, "b": 0})
-    assert inv.can_fulfil(Order("O1", {"a": 1, "b": 1})) is False
-
-def test_reservations_add_up():
-    inv = Inventory({"a": 5})
-    inv.reserve(Order("O1", {"a": 2}))
-    inv.reserve(Order("O2", {"a": 2}))
-    assert inv.available("a") == 1
-    with raises(ValueError):
-        inv.reserve(Order("O3", {"a": 2}))
-
-def test_cannot_reserve_twice():
-    inv = Inventory({"a": 5})
-    o = Order("O1", {"a": 1})
-    inv.reserve(o)
-    with raises(ValueError):
-        inv.reserve(o)
-    assert inv.available("a") == 4
-
-def test_pick_reduces_stock_and_releases_reservation():
-    inv = Inventory({"a": 5})
-    o = Order("O1", {"a": 2})
-    inv.reserve(o)
-    inv.pick(o)
-    assert o.status == "picked" and inv.stock["a"] == 3 and inv.available("a") == 3
-
-def test_pick_requires_reservation():
-    inv = Inventory({"a": 5})
-    with raises(ValueError):
-        inv.pick(Order("O1", {"a": 2}))
-    assert inv.stock["a"] == 5
-
-def test_cancel_releases_reservation():
-    inv = Inventory({"a": 5})
-    o = Order("O1", {"a": 2})
-    inv.reserve(o)
-    inv.cancel(o)
-    assert o.status == "cancelled" and inv.available("a") == 5
-
-def test_cancel_requires_reservation():
-    inv = Inventory({"a": 5})
-    with raises(ValueError):
-        inv.cancel(Order("O1", {"a": 2}))
-    assert inv.available("a") == 5
-
-def test_audit_logger_is_an_inventory_observer():
-    assert isinstance(AuditLogger(), InventoryObserver)
-
-def test_audit_logger_does_not_share_events_between_instances():
-    a, b = AuditLogger(), AuditLogger()
-    a.on_event("reserved", Order("O1", {"x": 1}))
-    assert list(b.events) == []
-
-def test_audit_logger_history_is_bounded():
-    log = AuditLogger(max_history=2)
-    for i in range(3):
-        log.on_event("reserved", Order(f"O{i}", {"a": 1}))
-    assert len(log.events) == 2
-
-def test_low_stock_alerter_mro_includes_throttled_mixin_before_observer():
-    assert LowStockAlerter.__mro__.index(ThrottledMixin) < LowStockAlerter.__mro__.index(InventoryObserver)
-
-def test_low_stock_alerter_only_fires_once_per_sku():
-    inv = Inventory({"a": 10})
-    alerter = LowStockAlerter(inv, threshold=5)
-    inv.subscribe(alerter)
-    inv.reserve(Order("O1", {"a": 8}))
-    inv.reserve(Order("O2", {"a": 1}))
-    assert alerter.alerts == ["a"]
-
-def test_low_stock_uses_available_and_is_sorted():
-    inv = Inventory({"b": 10, "a": 3, "c": 6})
-    inv.reserve(Order("O1", {"c": 3}))
-    assert inv.low_stock() == ["a", "c"]
-
-def test_top_requested_uses_counter_of_total_quantity_reserved():
-    inv = Inventory({"a": 100, "b": 100, "c": 100})
-    inv.reserve(Order("O1", {"a": 5}))
-    inv.reserve(Order("O2", {"b": 20}))
-    inv.reserve(Order("O3", {"a": 3}))
-    assert inv.top_requested(2) == ["b", "a"]
-
-def test_restock_increases_available():
-    inv = Inventory({"a": 2})
-    inv.restock("a", 3)
-    assert inv.available("a") == 5
-    inv.restock("new", 4)
-    assert inv.available("new") == 4
-
-def test_atomic_rolls_back_reserved_dict_on_exception():
-    inv = Inventory({"a": 5})
-    inv.reserved["a"] = 2
+def rejected(fn):
+    """True if fn() refuses cleanly: returns None or raises a specific error (not a bare KeyError)."""
     try:
-        with inv._atomic():
-            inv.reserved["a"] = 999
-            raise RuntimeError("boom")
-    except RuntimeError:
-        pass
-    assert inv.reserved["a"] == 2
-
-def test_total_reserved_is_a_property():
-    inv = Inventory({"a": 5, "b": 5})
-    inv.reserve(Order("O1", {"a": 2}))
-    inv.reserve(Order("O2", {"b": 1}))
-    assert inv.total_reserved == 3
-
-def test_validate_is_reusable_without_mutating_state():
-    inv = Inventory({"a": 5})
-    o = Order("O1", {"a": 2})
-    inv._validate(o)                 # should not raise, and should not reserve anything
-    assert inv.reserved == {}
-    with raises(ValueError):
-        inv._validate(Order("O2", {"a": 999}))
-@@ solution
-from dataclasses import dataclass
-
-# --- models
-@dataclass
-class Order:
-    id: str
-    items: dict            # sku -> quantity
-    status: str = "open"
-
-    def total_qty(self):
-        return sum(self.items.values())      # fix: sum the quantities, not count the keys
-
-    @classmethod
-    def from_legacy_dict(cls, data):
-        """Adapter: translate a legacy {'order_id':..., 'line_items':[{'sku':...,'qty':...}]}
-        shape into a proper Order, so the rest of the code never needs to know it exists."""
-        items = {line["sku"]: line["qty"] for line in data["line_items"]}
-        return cls(data["order_id"], items)
-
-def duplicate_order(order, new_id):
-    """Create a copy of `order` with a new id, e.g. for a repeat purchase."""
-    return Order(new_id, dict(order.items), "open")   # fix: independent copy of the dict
-
-# --- observers
-from abc import ABC, abstractmethod
-from collections import deque
-
-class InventoryObserver(ABC):
-    """Gets told about every reserve/pick/cancel event."""
-    @abstractmethod
-    def on_event(self, kind, order):
-        ...
-
-class AuditLogger(InventoryObserver):
-    """Records every event, in order — bounded with a deque instead of an unbounded, shared list."""
-    def __init__(self, max_history=20):
-        self.events = deque(maxlen=max_history)   # fix: instance attribute, bounded
-
-    def on_event(self, kind, order):
-        self.events.append((kind, order.id))
-
-class ThrottledMixin:
-    """Mixin: fire for a given key at most once, until reset."""
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._fired = set()
-
-    def _should_fire(self, key):
-        if key in self._fired:
-            return False
-        self._fired.add(key)
+        return fn() is None
+    except KeyError as e:
+        return type(e) is not KeyError
+    except Exception:
         return True
 
-class LowStockAlerter(ThrottledMixin, InventoryObserver):
-    """Flags SKUs that cross below a threshold — once each, not on every later event.
-    Two parents: check LowStockAlerter.__mro__ to see the resolution order."""
-    def __init__(self, inventory, threshold=5):
-        super().__init__()
+def setup():
+    inv = Inventory()
+    inv.add("a", 10, "S1")
+    return inv, OrderPicker(inv)
+
+def test_restock_adds_to_existing_stock():
+    inv, _ = setup()
+    inv.add("a", 5, "S1")
+    assert inv.stock["a"] == 15
+
+def test_create_order_takes_stock():
+    inv, p = setup()
+    p.create_order({"a": 3})
+    assert inv.stock["a"] == 7
+
+def test_cancel_returns_stock():
+    inv, p = setup()
+    oid = p.create_order({"a": 3})
+    p.cancel(oid)
+    assert inv.stock["a"] == 10
+
+def test_order_that_cannot_be_filled_changes_nothing():
+    inv, p = setup()
+    assert rejected(lambda: p.create_order({"a": 50}))
+    assert inv.stock["a"] == 10 and p.orders == {}
+
+def test_unknown_sku_is_rejected_cleanly():
+    inv, p = setup()
+    assert rejected(lambda: p.create_order({"ghost": 1}))
+    assert p.orders == {}
+
+def test_non_positive_quantity_is_rejected():
+    inv, p = setup()
+    assert rejected(lambda: p.create_order({"a": 0}))
+    assert p.orders == {}
+
+def test_order_keeps_its_own_copy_of_items():
+    inv, p = setup()
+    items = {"a": 2}
+    oid = p.create_order(items)
+    items["a"] = 99
+    p.cancel(oid)
+    assert inv.stock["a"] == 10
+
+def test_stock_never_goes_negative():
+    inv, _ = setup()
+    try:
+        inv.remove("a", 50)
+    except Exception:
+        pass
+    assert inv.stock["a"] >= 0
+
+def test_extension_pick_list_groups_items_by_shelf():
+    inv, p = setup()
+    inv.add("b", 5, "S2")
+    inv.add("c", 5, "S1")
+    oid = p.create_order({"b": 1, "a": 2, "c": 3})
+    assert p.pick_list(oid) == {"S1": [("a", 2), ("c", 3)], "S2": [("b", 1)]}
+@@ solution
+from collections import defaultdict
+
+
+class InsufficientStock(Exception):
+    pass
+
+
+class Inventory:
+    def __init__(self):
+        self.stock = {}          # sku -> quantity
+        self.locations = {}      # sku -> shelf id
+
+    def add(self, sku, qty, shelf):
+        if qty <= 0:
+            raise ValueError("qty must be positive")
+        self.stock[sku] = self.stock.get(sku, 0) + qty     # fix: add, don't overwrite
+        self.locations[sku] = shelf
+
+    def remove(self, sku, qty):
+        if qty <= 0:
+            raise ValueError("qty must be positive")
+        if self.stock.get(sku, 0) < qty:
+            raise InsufficientStock(sku)                    # fix: never go negative
+        self.stock[sku] -= qty
+
+
+class OrderPicker:
+    def __init__(self, inventory):
         self.inventory = inventory
-        self.threshold = threshold
-        self.alerts = []
+        self.orders = {}
+        self.next_id = 0
 
-    def on_event(self, kind, order):
-        for sku in order.items:
-            if self.inventory.available(sku) < self.threshold and self._should_fire(sku):
-                self.alerts.append(sku)
+    def create_order(self, items):          # items: {sku: qty}
+        for sku, qty in items.items():
+            if qty <= 0:
+                raise ValueError("qty must be positive")
+            if self.inventory.stock.get(sku, 0) < qty:      # fix: unknown SKU has 0 stock
+                raise InsufficientStock(sku)
+        self.next_id += 1
+        self.orders[self.next_id] = dict(items)             # fix: own copy
+        for sku, qty in items.items():
+            self.inventory.remove(sku, qty)
+        return self.next_id
 
-# --- reporting
-from collections import Counter
+    def pick_list(self, order_id):
+        """Extension: {shelf: [(sku, qty), ...]}, shelves in sorted order."""
+        by_shelf = defaultdict(list)
+        for sku, qty in self.orders[order_id].items():
+            by_shelf[self.inventory.locations[sku]].append((sku, qty))
+        return {shelf: sorted(lines) for shelf, lines in sorted(by_shelf.items())}
 
-class ReportingMixin:
+    def cancel(self, order_id):
+        if order_id not in self.orders:
+            raise KeyError(f"unknown order {order_id}")
+        items = self.orders.pop(order_id)
+        for sku, qty in items.items():
+            self.inventory.stock[sku] += qty                # fix: return stock, don't overwrite
+
     def low_stock(self, threshold=5):
-        return sorted(sku for sku in self.stock if self.available(sku) < threshold)   # fix
+        return sorted(sku for sku, qty in self.inventory.stock.items() if qty < threshold)
 
-    def top_requested(self, n=3):
-        return [sku for sku, _ in self._requested.most_common(n)]
 
-# --- inventory
-from contextlib import contextmanager
-
-class Inventory(ReportingMixin):
-    def __init__(self, stock=None):
-        self.stock = dict(stock) if stock else {}     # own copy, no shared default
-        self.reserved = {}
-        self._requested = Counter()                    # sku -> total qty ever reserved
-        self.observers = []
-
-    @property
-    def total_reserved(self):
-        return sum(self.reserved.values())
-
-    def subscribe(self, observer):
-        self.observers.append(observer)
-
-    def _notify(self, kind, order):
-        for observer in self.observers:
-            observer.on_event(kind, order)
-
-    def available(self, sku):
-        return self.stock.get(sku, 0) - self.reserved.get(sku, 0)
-
-    def can_fulfil(self, order):
-        return all(self.available(sku) >= qty for sku, qty in order.items.items())
-
-    @contextmanager
-    def _atomic(self):
-        """All-or-nothing: snapshot `reserved`, roll back if anything raises."""
-        snapshot = dict(self.reserved)
-        try:
-            yield
-        except Exception:
-            self.reserved = snapshot
-            raise
-
-    def reserve(self, order):
-        self._validate(order)
-        with self._atomic():
-            for sku, qty in order.items.items():
-                self.reserved[sku] = self.reserved.get(sku, 0) + qty
-                self._requested[sku] += qty
-        order.status = "reserved"
-        self._notify("reserved", order)
-
-    def _validate(self, order):
-        """Pulled out of reserve() so it's independently testable and reusable."""
-        if order.status != "open":
-            raise ValueError(f"order {order.id} is {order.status}, not open")
-        if not self.can_fulfil(order):
-            raise ValueError(f"cannot fulfil {order.id}")
-
-    def pick(self, order):
-        self._require_reserved(order)
-        for sku, qty in order.items.items():
-            self.stock[sku] -= qty
-        self._release(order)
-        order.status = "picked"
-        self._notify("picked", order)
-
-    def cancel(self, order):
-        self._require_reserved(order)
-        self._release(order)
-        order.status = "cancelled"
-        self._notify("cancelled", order)
-
-    def restock(self, sku, qty):
-        self.stock[sku] = self.stock.get(sku, 0) + qty
-
-    def _require_reserved(self, order):
-        if order.status != "reserved":
-            raise ValueError(f"order {order.id} is {order.status}, not reserved")
-
-    def _release(self, order):
-        for sku, qty in order.items.items():
-            self.reserved[sku] -= qty
-
-inv = Inventory({"bolt": 10, "nut": 4})
-o1 = Order("O1", {"bolt": 6})
-o2 = Order("O2", {"bolt": 3, "nut": 5})
-inv.reserve(o1)
-print(inv.can_fulfil(o2))
+inv = Inventory()
+inv.add("bolt", 10, "A1")
+inv.add("nut", 4, "A1")
+picker = OrderPicker(inv)
+order = picker.create_order({"bolt": 3, "nut": 2})
+print(picker.pick_list(order))
 @@ hint
-- `total_qty` uses `len(...)` — length of what, exactly?
-- `duplicate_order` passes `order.items` straight through — does the new `Order` get its own dict, or the same one?
-- Does `available()` work for a SKU that's never been stocked?
-- `can_fulfil` loops over every item — does it check all of them, or stop at the first?
-- `reserve` sets `self.reserved[sku] = qty` — what happens the second time the same SKU is reserved?
-- Does `pick` undo the reservation it's fulfilling?
-- Can you `cancel()` an order that was never reserved? What should that do?
-- `AuditLogger.events = []` is defined on the class, not in `__init__` — what does that mean for two different instances?
-- `low_stock` reads `self.stock` directly — should it account for what's already reserved?
-- `top_requested`: what in `collections` counts things and hands you the N largest for free?
-- `LowStockAlerter` needs two parent classes — what does `ClassName.__mro__` tell you about the order methods are looked up in?
-- `_atomic()`: if the `with` block raises, does your `except` run before or after `self.reserved` gets corrupted?
-- What's left in `reserve()` once the two `if` checks move into their own method — and could you call that method on its own, in a test, without reserving anything?
+- Call `add()` twice for the same SKU. What's the stock afterwards?
+- `cancel()` calls `add()`. What does that do to the stock?
+- Two SKUs on the same shelf: what does `shelves[shelf] = sku` keep?
+- What happens when you order a SKU that was never added?
+- The order stores `items` directly. What if the caller changes that dict later?
+- Can `remove()` make stock negative?
 @@ notes
-**Issues in priority order:** (1) wrong result: `total_qty` counts SKUs via `len()` instead of summing quantities; (2) latent: `duplicate_order` shares the original's `items` dict; (3) crash: `available` raises `KeyError` for unknown SKUs; (4) wrong result: `can_fulfil` returns `True` after the first line and uses `>` instead of `>=`; (5) wrong result: `reserve` overwrites reservations instead of adding; (6) wrong result: `pick` never releases the reservation, so stock is double-counted; (7) state: `pick`/`cancel`/`reserve` don't check the order's status, so cancelling an unreserved order makes reservations negative; (8) wrong result: `AuditLogger.events` is a class attribute shared by every instance; (9) wrong result: `low_stock` ignores reservations and isn't sorted; (10) latent: mutable default `stock={}`.
+**Wrong results (most serious here)**
+1. `Inventory.add()` overwrites stock instead of adding. Restocking 5 units resets stock to 5.
+2. `cancel()` uses `add()`, so it overwrites stock with the order quantity. Stock is lost on every cancel.
+3. `pick_list()`: `shelves[shelf] = sku` overwrites when two SKUs share a shelf, so items get lost.
 
-**Data structure:** `top_requested` needs a running total per SKU across every `reserve()` call — a `Counter` plus `.most_common(n)` does both the counting and the ranking in one line. `AuditLogger`'s `deque(maxlen=20)` bounds memory automatically instead of growing (and leaking across instances) forever.
+**Crashes**
+4. `create_order()` raises `KeyError` for an unknown SKU.
+5. `cancel()` raises a bare `KeyError` for an unknown order id.
 
-**OOP/design:** `InventoryObserver` is the Observer pattern — `Inventory` doesn't know or care what `AuditLogger`/`LowStockAlerter` do with an event. `LowStockAlerter(ThrottledMixin, InventoryObserver)` has two parents — Python resolves `super().__init__()` through the MRO, so both `__init__`s actually run. `from_legacy_dict` is Adapter: it's the only place that knows the legacy shape exists. `total_reserved` becomes a `@property` so it reads like a plain attribute even though it's computed.
+**Latent bugs**
+6. `remove()` can make stock negative.
+7. `self.orders[...] = items` stores the caller's dict. If they change it later, the order changes. Store `dict(items)`.
+8. No validation for `qty <= 0`.
 
-**Testing:** `_atomic()` is a context manager — its `except` branch only runs if something inside the `with` block raises, which is exactly when you need the rollback. Pulling validation into `_validate()` means you can unit-test "is this order fulfillable" without ever touching `self.reserved`.
+**Design**
+9. Returning `None` on failure hides the reason. Raise a specific exception such as `InsufficientStock`.
+10. `add()` does two jobs. Separate `add_sku(sku, shelf)` from `restock(sku, qty)` so each is clear.
+11. `sorted(shelves)` is alphabetical, not the shortest route. Fine as a first version; mention it.
 @@@
 title: Mock 5 · Fleet monitor (build from scratch)
 kind: mock
@@ -1409,13 +1035,19 @@ time: 60 min
 timer: 60
 file: fleet_monitor.py
 @@ prompt
-No existing code this time, just a spec — you're designing and building a `FleetMonitor` from scratch.
+You're asked to build a fleet monitor from scratch. There's no starting code, just a spec. It goes in one file:
 
-An event has a `timestamp` (seconds), a `robot_id`, and a `kind` — one of `start_task`, `end_task`, `heartbeat`, or `error`. Events can arrive slightly out of order (buffered network messages); reject unknown kinds.
+- `fleet_monitor.py`: an `Event(timestamp, robot_id, kind)`, where `kind` is `start_task`, `end_task`, `heartbeat` or `error`, and a `FleetMonitor` with four methods:
+  - `record(event)`: stores it. Events can arrive slightly out of order. Unknown kinds raise `ValueError`.
+  - `events_between(robot_id, start, end)`: that robot's events in `[start, end]`, in time order
+  - `silent_robots(now, timeout)`: ids of robots not heard from for more than `timeout` seconds, sorted
+  - `busy_time(robot_id)`: total time between each `start_task` and its matching `end_task`
 
-**Your tasks** — `record(event)` stores it; `events_between(robot_id, start, end)` returns that robot's events in `[start, end]`, in time order; `silent_robots(now, timeout)` returns ids of robots not heard from for more than `timeout` seconds; `busy_time(robot_id)` returns total seconds between each `start_task` and its matching `end_task`.
+**Your tasks**
 
-This one runs differently from the rest: spend the first 5 minutes designing out loud and explaining your data structure choices, *before* writing anything. Build it (30 min), run **Check**, then spend the last 15 minutes writing a couple more of your own tests for edge cases hidden tests might have missed.
+1. Design the classes first. Explain your data structure choices out loud (5 min).
+2. Implement it (30 min).
+3. Write tests, including out-of-order events and a `start_task` with no `end_task` (15 min).
 @@ followup
 <details><summary>Why did you pick that data structure for events?</summary>
 
@@ -1437,50 +1069,17 @@ Per robot, lookups are `bisect`-based range queries — O(log n) to find the bou
 Dependency injection: pass a clock (a zero-argument callable, such as `time.time`, or a fake one in tests) into the constructor instead of calling `time.time()` directly inside `record()`. Tests can then inject a fake clock that returns fixed values, instead of fighting real wall-clock time.
 </details>
 @@ starter
-"""Fleet monitor — no existing code this time: design it, then build it.
-
-An event has: timestamp (seconds, a float), robot_id (str), and kind — one of
-"start_task", "end_task", "heartbeat", "error". Events can arrive slightly out
-of order (e.g. buffered network messages). Reject unknown kinds.
-
-FleetMonitor needs:
-  record(event)                        -> store it
-  events_between(robot_id, start, end) -> that robot's events in [start, end], in time order
-  silent_robots(now, timeout)          -> ids of robots not heard from in over `timeout` seconds
-  busy_time(robot_id)                  -> total seconds between each start_task and its end_task
-"""
-from dataclasses import dataclass
-
-VALID_KINDS = {"start_task", "end_task", "heartbeat", "error"}
-
-
-@dataclass
-class Event:
-    timestamp: float
-    robot_id: str
-    kind: str
-
-
-class FleetMonitor:
-    def __init__(self):
-        # IMPLEMENT: pick your data structures — be ready to defend the choice
-        raise NotImplementedError
-
-    def record(self, event):
-        # IMPLEMENT: store the event; reject an unknown `kind`
-        raise NotImplementedError
-
-    def events_between(self, robot_id, start, end):
-        # IMPLEMENT: that robot's events in [start, end], in time order
-        raise NotImplementedError
-
-    def silent_robots(self, now, timeout):
-        # IMPLEMENT: ids of robots not heard from in over `timeout` seconds
-        raise NotImplementedError
-
-    def busy_time(self, robot_id):
-        # IMPLEMENT: total seconds between each start_task and its matching end_task
-        raise NotImplementedError
+# Fleet monitor: no starting code. Design it, then build it here.
+#
+# Event(timestamp, robot_id, kind)
+#   kind is one of "start_task", "end_task", "heartbeat", "error"
+#
+# FleetMonitor
+#   record(event)                         store it; events can arrive out of order;
+#                                         unknown kinds raise ValueError
+#   events_between(robot_id, start, end)  that robot's events in [start, end], in time order
+#   silent_robots(now, timeout)           sorted ids of robots not heard from in over `timeout` s
+#   busy_time(robot_id)                   total time between each start_task and its end_task
 @@ tests
 def test_record_rejects_unknown_kind():
     m = FleetMonitor()
@@ -1589,7 +1188,7 @@ class FleetMonitor:
 - What do you need to look up fast: by robot, by time range, or both?
 - `events_between` needs results in time order — is it fine to sort on every call, or would keeping things sorted as you insert work better?
 - What happens if a robot's events arrive out of order? Does your chosen structure handle that, or do you need to re-sort every time?
-- `silent_robots` needs "when was this robot last seen" — do you need to scan every event to answer that, or can you track it incrementally, the same way Mock 1's Scheduler tracks idle robots in a set instead of scanning every robot?
+- `silent_robots` needs "when was this robot last seen". Do you need to scan every event to answer that, or can you keep a running record as events arrive?
 - `busy_time`: what happens if a `start_task` never gets a matching `end_task`? Decide on a behaviour, and write a test for it.
 - Which module has a binary-search insert/lookup for already-sorted lists?
 @@ notes
@@ -1617,7 +1216,11 @@ You're given a warehouse robot simulation that dispatches tasks and moves robots
 - `log.py`: records the event log
 - `manager.py`: brings it together, dispatching tasks and running the simulation (no two robots collide or swap places on the same tick)
 
-This is the hardest mock. Each file has something broken or missing. Find and fix it.
+**Your tasks**
+
+1. Find, prioritize and fix the issues. This is the hardest mock, so start with whatever crashes.
+2. Implement the parts marked `# IMPLEMENT`: `Robot.set_state()` and `make_robot()` in `models.py`, and `events_since()` in `log.py`.
+3. Test: dispatch order, a robot too low on battery, cancelling an assigned task, two robots heading for the same cell.
 @@ followup
 <details><summary>Why does the heap need a counter as well as the priority?</summary>
 
@@ -1636,7 +1239,7 @@ The task should go back in the queue so another robot (or a recharged one) can t
 
 <details><summary>How would you add a smarter dispatch rule (closest robot first)?</summary>
 
-Make the "which idle robot gets this task" choice pluggable: inject a `choose(candidates, task)` callable instead of hardcoding "first idle robot" — the same Strategy pattern as Mock 1's `AssignmentStrategy`, applied to a different decision.
+Make the "which idle robot gets this task" choice pluggable: inject a `choose(candidates, task)` function instead of hardcoding "first idle robot". That's the same Strategy pattern as Mock 1's extension, applied to a different decision.
 </details>
 
 <details><summary>How would you create different robot types cleanly, instead of scattering keyword arguments everywhere they're constructed?</summary>
@@ -1701,6 +1304,17 @@ class Robot:
     @property
     def is_available(self):
         return self.state != RobotState.ERROR
+
+    def set_state(self, new_state):
+        # IMPLEMENT: change state, but raise ValueError for an illegal transition.
+        # Legal: IDLE -> MOVING or CHARGING; MOVING -> IDLE, CHARGING or ERROR;
+        # CHARGING -> IDLE; ERROR -> nothing.
+        raise NotImplementedError
+
+def make_robot(kind, robot_id, position):
+    # IMPLEMENT: factory. A "scout" starts with 60% battery, a "hauler" with 100%.
+    # Any other kind raises ValueError.
+    raise NotImplementedError
 
 # --- grid
 import math
@@ -1792,6 +1406,10 @@ class EventLog:
 
     def of_kind(self, kind):
         return [e for e in self.events if e["kind"] is kind]
+
+    def events_since(self, tick):
+        # IMPLEMENT: a generator yielding the events recorded after `tick`
+        raise NotImplementedError
 
 # --- manager
 
@@ -2483,7 +2101,7 @@ if __name__ == "__main__":
 
 **Data structure:** an unbounded list is a slow memory leak waiting to happen in anything long-running — `deque(maxlen=...)` bounds it for free. The cell-reservation system is the same idea applied to *this tick's moves*: a `set` of claimed destinations (plus a symmetric swap check) is far cheaper than comparing every robot against every other robot, and it's recomputed fresh every tick rather than growing forever.
 
-**OOP/design:** `Robot.set_state()` + `ALLOWED_TRANSITIONS` is the State pattern — invalid transitions raise instead of silently corrupting the simulation. `make_robot()` is a Factory — robot "kinds" are configured in one place instead of scattered keyword arguments. `Grid.distance()` never touched `self`, so it's a `@staticmethod` — contrast with `Order.from_legacy_dict` (Mock 4) and `BatteryPolicy.get_instance` (both `@classmethod`, because they need to construct `cls`).
+**OOP/design:** `Robot.set_state()` + `ALLOWED_TRANSITIONS` is the State pattern — invalid transitions raise instead of silently corrupting the simulation. `make_robot()` is a Factory — robot "kinds" are configured in one place instead of scattered keyword arguments. `Grid.distance()` never touched `self`, so it's a `@staticmethod`. Contrast with `BatteryPolicy.get_instance`, a `@classmethod` because it needs `cls`.
 
 **Pythonic/testing:** `of_kind`/`events_since` as generators mean a caller can stop early without the log ever materialising a full list. `BatteryPolicy.get_instance()` is real, working Singleton code — and its own test demonstrates exactly why `TaskManager` doesn't use it.
 @@@

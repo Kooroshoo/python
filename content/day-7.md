@@ -94,57 +94,65 @@ import math
 
 class Scheduler:
     def __init__(self, robots, tasks=[]):
-        self.robots = {r.id: r for r in robots}
+        self.robots = {r.id: r for r in robots}     # robot id -> Robot
         self.tasks = tasks
 
     def add_task(self, task):
         self.tasks.append(task)
 
     def pending(self):
-        return [t for t in self.tasks if t.status == "pending"].sort(
-            key=lambda t: t.priority, reverse=True
-        )
+        """Pending tasks, most urgent first."""
+        waiting = [t for t in self.tasks if t.status == "pending"]
+        return waiting.sort(key=lambda t: t.priority, reverse=True)
 
     def trip_cost(self, robot, task):
-        to_pickup = math.dist(robot.position, task.pickup)
-        delivery = math.dist(task.pickup, task.dropoff)
-        return to_pickup + delivery
+        """Metres from the robot to the pickup, then to the dropoff."""
+        return math.dist(robot.position, task.pickup) + math.dist(task.pickup, task.dropoff)
 
     def can_do(self, robot, task):
+        """True if the robot keeps at least 10% battery after the trip."""
         return robot.battery - self.trip_cost(robot, task) * 0.5 > 10
 
+    def nearest_robot(self, task):
+        """The closest idle robot that can do the task, or None."""
+        best = None
+        for robot in self.robots.values():
+            if robot.current_task is None and self.can_do(robot, task):
+                if best is None or self.trip_cost(robot, task) < self.trip_cost(best, task):
+                    best = robot
+        return best
+
     def assign_all(self):
+        """Give each pending task to the nearest robot. Returns [(robot_id, task_id), ...]."""
         assigned = []
         for task in self.pending():
-            best = None
-            for robot in self.robots.values():
-                if robot.current_task is None and self.can_do(robot, task):
-                    if best is None or self.trip_cost(robot, task) < self.trip_cost(best, task):
-                        best = robot
-            if best:
-                best.current_task = task
+            robot = self.nearest_robot(task)
+            if robot:
+                robot.current_task = task
                 task.status = "assigned"
-                assigned.append((best.id, task.id))
+                assigned.append((robot.id, task.id))
         return assigned
 
     def complete(self, robot_id):
+        """The robot finishes its task: battery drops and it ends at the dropoff."""
         robot = self.robots[robot_id]
         task = robot.current_task
         robot.battery -= self.trip_cost(robot, task) * 0.5
         robot.position = task.dropoff
         task.status = "done"
 
-robot = Robot(id="R1", position=(0, 0), battery=20)
-task = Task(id="T1", priority=2, pickup=(0, 0), dropoff=(0, 20))
+r1 = Robot(id="R1", position=(0, 0), battery=80)
+r2 = Robot(id="R2", position=(10, 0), battery=50)
+scheduler = Scheduler([r1, r2])
+scheduler.add_task(Task(id="T1", priority=2, pickup=(1, 0), dropoff=(5, 0)))
+scheduler.add_task(Task(id="T2", priority=5, pickup=(9, 0), dropoff=(9, 4)))
 
-scheduler = Scheduler([robot])
-scheduler.add_task(task)
-print("Can R1 do T1?", scheduler.can_do(robot, task))
-print("Tasks in a new scheduler:", len(Scheduler([]).tasks))
+print(scheduler.assign_all())
+# Expected: [('R2', 'T2'), ('R1', 'T1')]
 
-print("Assigned:", scheduler.assign_all())
 scheduler.complete("R1")
-print("R1 after the trip:", robot)
+print(r1.position, r1.battery, r1.current_task)
+# Expected: (5, 0) 77.5 None
 @@ tests
 from enum import Enum
 
@@ -323,17 +331,18 @@ class Scheduler:
         task.status = Status.DONE
         robot.current_task = None
 
-robot = Robot(id="R1", position=(0, 0), battery=20)
-task = Task(id="T1", priority=2, pickup=(0, 0), dropoff=(0, 20))
+r1 = Robot(id="R1", position=(0, 0), battery=80)
+r2 = Robot(id="R2", position=(10, 0), battery=50)
+scheduler = Scheduler([r1, r2])
+scheduler.add_task(Task(id="T1", priority=2, pickup=(1, 0), dropoff=(5, 0)))
+scheduler.add_task(Task(id="T2", priority=5, pickup=(9, 0), dropoff=(9, 4)))
 
-scheduler = Scheduler([robot])
-scheduler.add_task(task)
-print("Can R1 do T1?", scheduler.can_do(robot, task))
-print("Tasks in a new scheduler:", len(Scheduler([]).tasks))
+print(scheduler.assign_all())
+# Expected: [('R2', 'T2'), ('R1', 'T1')]
 
-print("Assigned:", scheduler.assign_all())
 scheduler.complete("R1")
-print("R1 after the trip:", robot)
+print(r1.position, r1.battery, r1.current_task)
+# Expected: (5, 0) 77.5 None
 @@ notes
 **Crashes**
 
@@ -355,7 +364,7 @@ print("R1 after the trip:", robot)
 
 8. Status strings → `Enum` (typos like `"asigned"` silently break logic).
 9. `trip_cost` is computed repeatedly in the inner loop. Compute once per robot.
-10. `if best:` → `if best is not None:` (clearer intent).
+10. `if robot:` → `if robot is not None:` (clearer intent).
 11. Magic numbers `0.5` and `10` → named constants.
 
 **Performance:** a heap of `(-priority, counter, task)` replaces re-sorting every call: O(log n) per task instead of O(n log n). The counter keeps ties in the order added, and stops Python ever comparing two `Task`s.
@@ -399,15 +408,17 @@ class ChargingStation:
         self.num_chargers = num_chargers
         self.charge_rate = charge_rate      # percent per minute
         self.charging = {}                  # robot_id -> battery
-        self.queue = []
+        self.queue = []                     # (robot_id, battery), first come first served
 
     def request(self, robot_id, battery):
+        """Put the robot on a free charger, or at the back of the queue."""
         if len(self.charging) < self.num_chargers:
             self.charging[robot_id] = battery
         else:
             self.queue.append((robot_id, battery))
 
     def tick(self, minutes):
+        """Charge every robot; robots at 100% leave and the next in line takes the charger."""
         for robot_id in self.charging:
             self.charging[robot_id] += self.charge_rate * minutes
             if self.charging[robot_id] >= 100:
@@ -415,11 +426,13 @@ class ChargingStation:
                 self._next_in_line()
 
     def _next_in_line(self):
+        """Move the first queued robot onto a charger."""
         if self.queue:
             robot_id, battery = self.queue.pop(0)
             self.charging[robot_id] = battery
 
     def leave(self, robot_id):
+        """The robot leaves early, from a charger or from the queue."""
         if robot_id in self.charging:
             del self.charging[robot_id]
         for i, (rid, _) in enumerate(self.queue):
@@ -427,14 +440,18 @@ class ChargingStation:
                 del self.queue[i]
 
     def wait_time(self, robot_id):
+        """Rough minutes until a queued robot gets a charger."""
         position = [rid for rid, _ in self.queue].index(robot_id)
         return position * (100 / self.charge_rate)
 
-s = ChargingStation(num_chargers=1, charge_rate=20)
-s.request("R1", battery=50)
-s.request("R2", battery=10)
-s.leave("R1")
-print(s.charging, list(s.queue))
+station = ChargingStation(num_chargers=1, charge_rate=20)
+station.request("R1", battery=50)
+station.request("R2", battery=10)     # waits: the only charger is busy
+
+station.leave("R1")
+station.tick(1)
+print(station.charging, list(station.queue))
+# Expected: {'R2': 30} []
 @@ tests
 def station(num=1, rate=20):
     return ChargingStation(num_chargers=num, charge_rate=rate)
@@ -567,11 +584,14 @@ class ChargingStation:
             raise ValueError(f"robot {robot_id} is not in the queue")
         return ids.index(robot_id) * (100 / self.charge_rate)
 
-s = ChargingStation(num_chargers=1, charge_rate=20)
-s.request("R1", battery=50)
-s.request("R2", battery=10)
-s.leave("R1")
-print(s.charging, list(s.queue))
+station = ChargingStation(num_chargers=1, charge_rate=20)
+station.request("R1", battery=50)
+station.request("R2", battery=10)     # waits: the only charger is busy
+
+station.leave("R1")
+station.tick(1)
+print(station.charging, list(station.queue))
+# Expected: {'R2': 30} []
 @@ notes
 **Crashes**
 
@@ -640,9 +660,9 @@ class PathFollower:
     def __init__(self, waypoints, speed, tolerance=0):
         self.waypoints = waypoints
         self.speed = speed               # m/s
-        self.tolerance = tolerance
-        self.index = 0
-        self.position = waypoints[0]
+        self.tolerance = tolerance          # how close counts as "reached"
+        self.index = 0                      # the waypoint we're heading to
+        self.position = waypoints[0]        # the robot starts on the first waypoint
 
     @property
     def speed(self):
@@ -654,12 +674,14 @@ class PathFollower:
         self._speed = value
 
     def heading(self):
+        """Direction to the next waypoint, in degrees (0 = east, 90 = north)."""
         target = self.waypoints[self.index]
         dx = target[0] - self.position[0]
         dy = target[1] - self.position[1]
         return math.degrees(math.atan(dy / dx))
 
     def step(self, dt):
+        """Move toward the next waypoint for dt seconds."""
         target = self.waypoints[self.index]
         dist = math.dist(self.position, target)
         if dist == self.tolerance:
@@ -673,17 +695,23 @@ class PathFollower:
         )
 
     def remaining_distance(self):
+        """Metres left until the last waypoint."""
         total = math.dist(self.position, self.waypoints[self.index])
         for i in range(self.index, len(self.waypoints) - 2):
             total += math.dist(self.waypoints[i], self.waypoints[i + 1])
         return total
 
     def done(self):
+        """True once the last waypoint is reached."""
         return self.index == len(self.waypoints)
 
-f = PathFollower([(0, 0), (10, 0), (10, 10)], speed=2)
-f.step(1)
-print(f.position, f.remaining_distance())
+robot = PathFollower([(0, 0), (10, 0), (10, 10)], speed=2)
+robot.step(1)
+print(robot.position)
+# Expected: (2.0, 0.0)
+
+print(robot.remaining_distance())
+# Expected: 18.0
 @@ tests
 def test_empty_waypoints_raises_value_error():
     with raises(ValueError):
@@ -808,9 +836,13 @@ class PathFollower:
     def done(self):
         return self.index == len(self.waypoints)
 
-f = PathFollower([(0, 0), (10, 0), (10, 10)], speed=2)
-f.step(1)
-print(f.position, f.remaining_distance())
+robot = PathFollower([(0, 0), (10, 0), (10, 10)], speed=2)
+robot.step(1)
+print(robot.position)
+# Expected: (2.0, 0.0)
+
+print(robot.remaining_distance())
+# Expected: 18.0
 @@ notes
 **Crashes**
 
@@ -881,10 +913,12 @@ class Inventory:
         self.locations = {}      # sku -> shelf id
 
     def add(self, sku, qty, shelf):
+        """Add qty units of an item to the given shelf (new item or restock)."""
         self.stock[sku] = qty
         self.locations[sku] = shelf
 
     def remove(self, sku, qty):
+        """Take qty units out of stock."""
         self.stock[sku] -= qty
 
     @contextmanager
@@ -897,10 +931,11 @@ class Inventory:
 class OrderPicker:
     def __init__(self, inventory):
         self.inventory = inventory
-        self.orders = {}
+        self.orders = {}                    # order id -> {sku: qty}
         self.next_id = 0
 
-    def create_order(self, items):          # items: {sku: qty}
+    def create_order(self, items):
+        """Reserve stock for {sku: qty} and return the new order id."""
         for sku, qty in items.items():
             if self.inventory.stock[sku] < qty:
                 return None
@@ -911,6 +946,7 @@ class OrderPicker:
         return self.next_id
 
     def pick_list(self, order_id):
+        """The shelves a robot must visit for this order, in order."""
         items = self.orders[order_id]
         shelves = {}
         for sku in items:
@@ -919,20 +955,27 @@ class OrderPicker:
         return sorted(shelves)
 
     def cancel(self, order_id):
+        """Cancel the order and put its stock back."""
         items = self.orders.pop(order_id)
         for sku, qty in items.items():
             self.inventory.add(sku, qty, self.inventory.locations[sku])
 
     def low_stock(self, threshold=5):
-        return [sku for sku in self.inventory.stock if self.inventory.stock[sku] < threshold]
+        """Items with fewer than `threshold` units left."""
+        return [sku for sku, qty in self.inventory.stock.items() if qty < threshold]
 
 inv = Inventory()
 inv.add("bolt", qty=10, shelf="A1")
-inv.add("nut", qty=4, shelf="A1")
+inv.add("nut", qty=4, shelf="B2")
 
 picker = OrderPicker(inv)
 order = picker.create_order({"bolt": 3, "nut": 2})
-print(picker.pick_list(order), inv.stock)
+print(inv.stock)
+# Expected: {'bolt': 7, 'nut': 2}
+
+picker.cancel(order)
+print(inv.stock)
+# Expected: {'bolt': 10, 'nut': 4}
 @@ tests
 def rejected(fn):
     """True if fn() refuses cleanly: returns None or raises a specific error (not a bare KeyError)."""
@@ -1098,11 +1141,16 @@ class OrderPicker:
 
 inv = Inventory()
 inv.add("bolt", qty=10, shelf="A1")
-inv.add("nut", qty=4, shelf="A1")
+inv.add("nut", qty=4, shelf="B2")
 
 picker = OrderPicker(inv)
 order = picker.create_order({"bolt": 3, "nut": 2})
-print(picker.pick_list(order), inv.stock)
+print(inv.stock)
+# Expected: {'bolt': 7, 'nut': 2}
+
+picker.cancel(order)
+print(inv.stock)
+# Expected: {'bolt': 10, 'nut': 4}
 @@ notes
 **Wrong results (most serious here)**
 
@@ -1199,11 +1247,17 @@ class FleetMonitor:
     def busy_time(self, robot_id):
         ...
 
-m = FleetMonitor()
-m.record(Event(timestamp=10, robot_id="R1", kind="start_task"))
-m.record(Event(timestamp=5, robot_id="R1", kind="heartbeat"))
-m.record(Event(timestamp=30, robot_id="R1", kind="end_task"))
-print(m.events_between("R1", start=0, end=20), m.busy_time("R1"))
+monitor = FleetMonitor()
+monitor.record(Event(timestamp=10, robot_id="R1", kind="start_task"))
+monitor.record(Event(timestamp=5, robot_id="R1", kind="heartbeat"))     # arrives late
+monitor.record(Event(timestamp=30, robot_id="R1", kind="end_task"))
+monitor.record(Event(timestamp=95, robot_id="R2", kind="heartbeat"))
+
+print(monitor.busy_time("R1"))
+# Expected: 20.0
+
+print(monitor.silent_robots(now=100, timeout=30))
+# Expected: ['R1']
 @@ tests
 def test_record_rejects_unknown_kind():
     with raises(ValueError):
@@ -1297,11 +1351,17 @@ class FleetMonitor:
                 started = None
         return total
 
-m = FleetMonitor()
-m.record(Event(timestamp=10, robot_id="R1", kind="start_task"))
-m.record(Event(timestamp=5, robot_id="R1", kind="heartbeat"))
-m.record(Event(timestamp=30, robot_id="R1", kind="end_task"))
-print(m.events_between("R1", start=0, end=20), m.busy_time("R1"))
+monitor = FleetMonitor()
+monitor.record(Event(timestamp=10, robot_id="R1", kind="start_task"))
+monitor.record(Event(timestamp=5, robot_id="R1", kind="heartbeat"))     # arrives late
+monitor.record(Event(timestamp=30, robot_id="R1", kind="end_task"))
+monitor.record(Event(timestamp=95, robot_id="R2", kind="heartbeat"))
+
+print(monitor.busy_time("R1"))
+# Expected: 20.0
+
+print(monitor.silent_robots(now=100, timeout=30))
+# Expected: ['R1']
 @@ notes
 **Why this design works**
 

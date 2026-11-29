@@ -1,4 +1,4 @@
-make the assignment rule pluggable (nearest robot vs. highest battery).# Mock interview day
+# Mock interview day
 
 Today is the real thing: five full 60-minute sessions, one per sitting, under interview conditions, easiest first. Most mocks give you an unfamiliar codebase: you read it, explain it, find and fix the bugs in priority order, test, and summarise. One (Fleet monitor) hands you a spec instead, and you design and build it from scratch. Press **Check** to run the hidden test suite, but only once you think you're done, the way you'd hand in work to an interviewer.
 
@@ -32,7 +32,7 @@ file: scheduler.py
 @@ prompt
 You're given a robot task scheduler, split across two files:
 
-- `models.py`: `Task`, `Robot`, and `HeavyRobot` (1% battery per metre instead of 0.5%)
+- `models.py`: the `Task` and `Robot` data
 - `scheduler.py`: gives each task, most urgent first, to the nearest idle robot that keeps at least 10% battery after the trip (each metre costs 0.5%)
 
 **Your tasks**
@@ -55,6 +55,11 @@ Typos like `"asigned"` silently break the logic. Use an `Enum`.
 <details><summary>How would you make sure two robots never get the same task?</summary>
 
 Assign in one place and change the task's status in the same step. With threads, put a lock around `assign_all()`.
+</details>
+
+<details><summary>How would you add a heavy robot that uses 1% battery per metre instead of 0.5%?</summary>
+
+Inheritance and polymorphism: give `Robot` a `cost_per_metre()` method returning 0.5, and a `HeavyRobot(Robot)` subclass that overrides it to return 1.0. The scheduler calls `robot.cost_per_metre()` instead of a hardcoded `0.5`, so it works with any robot type without knowing which one it has.
 </details>
 
 <details><summary>How would you create different robot types without <code>if kind == ...</code> everywhere?</summary>
@@ -81,14 +86,6 @@ class Robot:
     position: tuple
     battery: float         # percent, 0-100
     current_task: Task = None
-
-    def cost_per_metre(self):
-        return 0.5
-
-
-class HeavyRobot(Robot):
-    def cost_per_metre(self):
-        return 1.0
 
 
 # --- scheduler
@@ -136,6 +133,14 @@ class Scheduler:
         robot.battery -= self.trip_cost(robot, task) * 0.5
         robot.position = task.dropoff
         task.status = "done"
+
+robot = Robot(id="R1", position=(0, 0), battery=20)
+task = Task(id="T1", priority=2, pickup=(0, 0), dropoff=(0, 20))
+
+scheduler = Scheduler([robot])
+scheduler.add_task(task)
+print("Can R1 do T1?", scheduler.can_do(robot, task))
+print("Tasks in a new scheduler:", len(Scheduler([]).tasks))
 @@ tests
 from enum import Enum
 
@@ -209,15 +214,6 @@ def test_duplicate_task_id_is_rejected():
     with raises(ValueError):
         s.add_task(Task("T1", 5, (0, 0), (1, 0)))
 
-def test_heavy_robot_uses_its_own_battery_cost():
-    s = Scheduler([HeavyRobot("H1", (0, 0), 30)])
-    s.add_task(Task("T1", 1, (0, 0), (0, 15)))
-    assert s.assign_all() == [("H1", "T1")]
-    s.complete("H1")
-    assert s.robots["H1"].battery == 15
-    weak = Scheduler([HeavyRobot("H2", (0, 0), 20)])
-    weak.add_task(Task("T2", 1, (0, 0), (0, 15)))
-    assert weak.assign_all() == []
 
 @@ solution
 from dataclasses import dataclass
@@ -247,20 +243,13 @@ class Robot:
     battery: float         # percent, 0-100
     current_task: Optional[Task] = None
 
-    def cost_per_metre(self):
-        return 0.5
-
-
-class HeavyRobot(Robot):
-    def cost_per_metre(self):
-        return 1.0
-
 
 # --- scheduler
 import heapq
 import itertools
 import math
 
+BATTERY_PER_METRE = 0.5
 MIN_BATTERY_AFTER_TRIP = 10
 
 
@@ -297,7 +286,7 @@ class Scheduler:
         return to_pickup + delivery
 
     def can_do(self, robot, task):
-        remaining = robot.battery - self.trip_cost(robot, task) * robot.cost_per_metre()
+        remaining = robot.battery - self.trip_cost(robot, task) * BATTERY_PER_METRE
         return remaining >= MIN_BATTERY_AFTER_TRIP
 
     def assign_all(self):
@@ -325,10 +314,18 @@ class Scheduler:
         task = robot.current_task
         if task is None:
             raise ValueError(f"Robot {robot_id} has no task")
-        robot.battery -= self.trip_cost(robot, task) * robot.cost_per_metre()
+        robot.battery -= self.trip_cost(robot, task) * BATTERY_PER_METRE
         robot.position = task.dropoff
         task.status = Status.DONE
         robot.current_task = None
+
+robot = Robot(id="R1", position=(0, 0), battery=20)
+task = Task(id="T1", priority=2, pickup=(0, 0), dropoff=(0, 20))
+
+scheduler = Scheduler([robot])
+scheduler.add_task(task)
+print("Can R1 do T1?", scheduler.can_do(robot, task))
+print("Tasks in a new scheduler:", len(Scheduler([]).tasks))
 @@ notes
 **Crashes**
 
@@ -339,20 +336,19 @@ class Scheduler:
 
 3. `complete()` never clears `robot.current_task`. The robot stays busy forever.
 4. `can_do()` uses `> 10`, but a robot may keep *exactly* 10%. Use `>=`.
-5. `0.5` is hardcoded in `can_do()` and `complete()`, so a `HeavyRobot` is charged like a normal one. Call `robot.cost_per_metre()` (polymorphism).
 
 **Latent bugs**
 
-6. `tasks=[]` is a mutable default, shared between schedulers.
-7. `current_task: Task = None` should be `Optional[Task] = None` (the type hint is wrong).
-8. Duplicate task ids are accepted.
+5. `tasks=[]` is a mutable default, shared between schedulers.
+6. `current_task: Task = None` should be `Optional[Task] = None` (the type hint is wrong).
+7. Duplicate task ids are accepted.
 
 **Design / clarity**
 
-9. Status strings → `Enum` (typos like `"asigned"` silently break logic).
-10. `trip_cost` is computed repeatedly in the inner loop. Compute once per robot.
-11. `if best:` → `if best is not None:` (clearer intent).
-12. Magic number `10` → a named constant.
+8. Status strings → `Enum` (typos like `"asigned"` silently break logic).
+9. `trip_cost` is computed repeatedly in the inner loop. Compute once per robot.
+10. `if best:` → `if best is not None:` (clearer intent).
+11. Magic numbers `0.5` and `10` → named constants.
 
 **Performance:** a heap of `(-priority, counter, task)` replaces re-sorting every call: O(log n) per task instead of O(n log n). The counter keeps ties in the order added, and stops Python ever comparing two `Task`s.
 
@@ -425,6 +421,12 @@ class ChargingStation:
     def wait_time(self, robot_id):
         position = [rid for rid, _ in self.queue].index(robot_id)
         return position * (100 / self.charge_rate)
+
+s = ChargingStation(num_chargers=1, charge_rate=20)
+s.request("R1", battery=90)
+s.request("R2", battery=10)
+s.tick(1)
+print(s.charging, list(s.queue))
 @@ tests
 def station(num=1, rate=20):
     return ChargingStation(num_chargers=num, charge_rate=rate)
@@ -556,6 +558,12 @@ class ChargingStation:
         if robot_id not in ids:
             raise ValueError(f"robot {robot_id} is not in the queue")
         return ids.index(robot_id) * (100 / self.charge_rate)
+
+s = ChargingStation(num_chargers=1, charge_rate=20)
+s.request("R1", battery=90)
+s.request("R2", battery=10)
+s.tick(1)
+print(s.charging, list(s.queue))
 @@ notes
 **Crashes**
 
@@ -664,6 +672,10 @@ class PathFollower:
 
     def done(self):
         return self.index == len(self.waypoints)
+
+f = PathFollower([(0, 0), (10, 0), (10, 10)], speed=2)
+f.step(1)
+print(f.position, f.remaining_distance())
 @@ tests
 def test_empty_waypoints_raises_value_error():
     with raises(ValueError):
@@ -787,6 +799,10 @@ class PathFollower:
 
     def done(self):
         return self.index == len(self.waypoints)
+
+f = PathFollower([(0, 0), (10, 0), (10, 10)], speed=2)
+f.step(1)
+print(f.position, f.remaining_distance())
 @@ notes
 **Crashes**
 
@@ -901,6 +917,14 @@ class OrderPicker:
 
     def low_stock(self, threshold=5):
         return [sku for sku in self.inventory.stock if self.inventory.stock[sku] < threshold]
+
+inv = Inventory()
+inv.add("bolt", qty=10, shelf="A1")
+inv.add("nut", qty=4, shelf="A1")
+
+picker = OrderPicker(inv)
+order = picker.create_order({"bolt": 3, "nut": 2})
+print(picker.pick_list(order), inv.stock)
 @@ tests
 def rejected(fn):
     """True if fn() refuses cleanly: returns None or raises a specific error (not a bare KeyError)."""
@@ -1063,6 +1087,14 @@ class OrderPicker:
 
     def low_stock(self, threshold=5):
         return [sku for sku, qty in self.inventory.stock.items() if qty < threshold]
+
+inv = Inventory()
+inv.add("bolt", qty=10, shelf="A1")
+inv.add("nut", qty=4, shelf="A1")
+
+picker = OrderPicker(inv)
+order = picker.create_order({"bolt": 3, "nut": 2})
+print(picker.pick_list(order), inv.stock)
 @@ notes
 **Wrong results (most serious here)**
 
@@ -1158,6 +1190,12 @@ class FleetMonitor:
 
     def busy_time(self, robot_id):
         ...
+
+m = FleetMonitor()
+m.record(Event(timestamp=10, robot_id="R1", kind="start_task"))
+m.record(Event(timestamp=5, robot_id="R1", kind="heartbeat"))
+m.record(Event(timestamp=30, robot_id="R1", kind="end_task"))
+print(m.events_between("R1", start=0, end=20), m.busy_time("R1"))
 @@ tests
 def test_record_rejects_unknown_kind():
     with raises(ValueError):
@@ -1250,6 +1288,12 @@ class FleetMonitor:
                 total += e.timestamp - started
                 started = None
         return total
+
+m = FleetMonitor()
+m.record(Event(timestamp=10, robot_id="R1", kind="start_task"))
+m.record(Event(timestamp=5, robot_id="R1", kind="heartbeat"))
+m.record(Event(timestamp=30, robot_id="R1", kind="end_task"))
+print(m.events_between("R1", start=0, end=20), m.busy_time("R1"))
 @@ notes
 **Why this design works**
 

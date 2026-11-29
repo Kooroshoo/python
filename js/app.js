@@ -10,7 +10,7 @@ const PAGES = [
     { slug: 'day-4', file: 'content/day-4.md', day: 4, nav: 'Build a system', time: '~3 h', blurb: 'Build a warehouse task manager step by step, then from scratch.' },
     { slug: 'day-5', file: 'content/day-5.md', day: 5, nav: 'Debugging', time: '~2.5 h', blurb: 'The 15 bugs interviewers plant, and a repeatable review process.' },
     { slug: 'day-6', file: 'content/day-6.md', day: 6, nav: 'Pythonic code & testing', time: '~2.5 h', blurb: 'Comprehensions, generators, context managers, exceptions, pytest, quick-fire Qs.' },
-    { slug: 'day-7', file: 'content/day-7.md', day: 7, nav: 'Mock interview', time: '3×20 + 5×60 min', blurb: 'Timed, realistic sessions: read, prioritise, fix, test, summarise.' },
+    { slug: 'day-7', file: 'content/day-7.md', day: 7, nav: 'Mock interview', time: '3×60 min', blurb: 'Timed, realistic sessions: read, prioritise, fix, test, summarise.' },
     { slug: 'cheatsheet', file: 'content/cheatsheet.md', nav: 'Python cheat sheet', ref: true },
 ];
 const DAYS = PAGES.filter(p => p.day);
@@ -39,6 +39,7 @@ const ICON = {
     bulb: '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></svg>',
     eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
     clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    file: '<svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v4a1 1 0 0 0 1 1h4"/></svg>',
 };
 const iconBtn = (icon, title, label = '') => {
     const b = h('button', 'icon-btn' + (label ? ' labeled' : ''), ICON[icon] + (label ? `<span>${label}</span>` : ''));
@@ -128,19 +129,108 @@ function highlightInto(el, code) {
     else el.textContent = code;
 }
 
+/* Detect "# ---- label" style section dividers so a big file can be edited
+   as separate virtual files (one real buffer each), joined back into one
+   script for Run/Check. */
+function detectSections(code) {
+    const lines = code.split('\n');
+    const out = [];
+    const re = /^#\s*-{3,}\s*(\S[\w .]*)\s*$/;
+    lines.forEach((line, i) => {
+        const m = line.match(re);
+        if (m) out.push({ label: m[1].trim(), startLine: i });
+    });
+    return out.length >= 2 ? out : [];
+}
+
+function splitFiles(code, sections) {
+    const lines = code.split('\n');
+    const preamble = sections[0].startLine > 0 ? lines.slice(0, sections[0].startLine).join('\n').trim() : '';
+    const names = [];
+    const content = {};
+    sections.forEach((s, i) => {
+        const end = i + 1 < sections.length ? sections[i + 1].startLine : lines.length;
+        const name = `${s.label.replace(/\s+/g, '_')}.py`;
+        names.push(name);
+        let body = lines.slice(s.startLine, end).join('\n');
+        if (i === 0 && preamble) body = preamble + '\n\n' + body;
+        content[name] = body;
+    });
+
+    // The last file is treated as the entry point (it's always the one that
+    // uses everything defined above it). Show it first, with real-looking
+    // imports from the others so it reads like a genuine project. These lines
+    // are cosmetic (there's no real multi-module filesystem underneath), so
+    // getCode() strips exactly this many lines back off before running.
+    const mainName = names[names.length - 1];
+    const topLevelNames = text => {
+        const found = [];
+        text.split('\n').forEach(line => {
+            const m = line.match(/^(?:class|def)\s+(\w+)/) || line.match(/^([A-Z][A-Z0-9_]*)\s*=/);
+            if (m) found.push(m[1]);
+        });
+        return found;
+    };
+    const importLines = names.slice(0, -1)
+        .map(name => {
+            const names2 = topLevelNames(content[name]);
+            const mod = name.replace(/\.py$/, '');
+            return names2.length ? `from ${mod} import ${names2.join(', ')}` : `import ${mod}`;
+        });
+    const importLineCounts = {};
+    if (importLines.length) {
+        // Strip import lines from a previous render (e.g. restored from a
+        // saved edit) so re-splitting never stacks up duplicate lines.
+        const mainLines = content[mainName].split('\n');
+        let cut = 0;
+        while (cut < mainLines.length && /^(from|import)\s+\w+/.test(mainLines[cut])) cut++;
+        while (cut < mainLines.length && mainLines[cut].trim() === '') cut++;
+        content[mainName] = importLines.join('\n') + '\n\n' + mainLines.slice(cut).join('\n');
+        importLineCounts[mainName] = importLines.length;
+    }
+
+    const order = [mainName, ...names.filter(n => n !== mainName)];
+    return { names, order, content, importLineCounts };
+}
+
 class CodeBox {
     constructor(code, opts = {}) {
         this.opts = opts;
         this.code = code;
         this.wrap = false;
-        this.el = h('div', 'code-card' + (opts.className ? ' ' + opts.className : ''));
-        const head = h('div', 'code-head');
-        head.append(h('span', 'code-lang', ICON.code + `<span>${esc(opts.label || 'Python')}</span>`));
+        const sections = opts.tabs !== false ? detectSections(code) : [];
+        if (sections.length) {
+            const split = splitFiles(code, sections);
+            this.fileNames = split.names;
+            this.tabOrder = split.order;
+            this.fileContent = split.content;
+            this.importLineCounts = split.importLineCounts;
+            this.activeName = split.order[0];
+        }
+        this.el = h('div', 'code-wrap' + (opts.className ? ' ' + opts.className : ''));
+        if (this.fileNames) {
+            const tabsRow = h('div', 'file-tabs');
+            this.tabEls = this.tabOrder.map(name => {
+                const t = h('button', 'file-tab', `${ICON.file}<span>${esc(name)}</span>`);
+                t.type = 'button';
+                t.title = `Open ${name}`;
+                t.onclick = () => this.switchFile(name);
+                tabsRow.append(t);
+                return t;
+            });
+            this.tabEls[0].classList.add('active');
+            this.el.append(tabsRow);
+        }
+        this.card = h('div', 'code-card');
+        const head = h('div', 'code-head' + (this.fileNames ? ' solo' : ''));
+        if (!this.fileNames) {
+            head.append(h('span', 'code-lang', ICON.code + `<span>${esc(opts.label || 'Python')}</span>`));
+        }
         this.actions = h('div', 'code-actions');
         const wrapBtn = iconBtn('wrap', 'Toggle line wrap');
         wrapBtn.onclick = () => this.toggleWrap(wrapBtn);
         const copyBtn = iconBtn('copy', 'Copy code');
-        copyBtn.onclick = () => navigator.clipboard.writeText(this.getCode()).then(() => {
+        copyBtn.onclick = () => navigator.clipboard.writeText(this.getActiveCode()).then(() => {
             copyBtn.innerHTML = ICON.tick;
             setTimeout(() => { copyBtn.innerHTML = ICON.copy; }, 1500);
         });
@@ -156,8 +246,11 @@ class CodeBox {
         this.body = h('div', 'code-body');
         this.out = h('div', 'code-output');
         this.out.hidden = true;
-        this.el.append(head, this.body, this.out);
-        opts.live ? this.mountEditor(code) : this.mountStatic(code);
+        this.card.append(head, this.body, this.out);
+        this.el.append(this.card);
+        const initial = this.fileNames ? this.fileContent[this.activeName] : code;
+        opts.live ? this.mountEditor(initial) : this.mountStatic(initial);
+        this.initialCode = this.getCode();
     }
     mountStatic(code) {
         const pre = h('pre', 'cm-static cm-s-pyprep' + (this.wrap ? ' wrap' : ''));
@@ -168,9 +261,22 @@ class CodeBox {
             pre.addEventListener('mousedown', e => this.upgrade(e), { once: true });
         }
     }
+    getActiveCode() {
+        if (this.cm) return this.cm.getValue();
+        if (this.fileNames) return this.fileContent[this.activeName];
+        return this.code;
+    }
+    switchFile(name) {
+        if (name === this.activeName) return;
+        if (this.cm) this.fileContent[this.activeName] = this.cm.getValue();
+        this.activeName = name;
+        this.tabEls.forEach((t, i) => t.classList.toggle('active', this.tabOrder[i] === name));
+        if (this.cm) this.cm.setValue(this.fileContent[name]);
+        else { this.body.innerHTML = ''; this.mountStatic(this.fileContent[name]); }
+    }
     upgrade(e) {
         this.body.innerHTML = '';
-        this.mountEditor(this.code);
+        this.mountEditor(this.getActiveCode());
         if (e) {
             requestAnimationFrame(() => {
                 this.cm.focus();
@@ -195,14 +301,40 @@ class CodeBox {
         });
         this.cm.on('change', () => {
             this.code = this.cm.getValue();
-            if (this.opts.onChange) this.opts.onChange(this.code);
+            if (this.fileNames) this.fileContent[this.activeName] = this.code;
+            if (this.opts.onChange) this.opts.onChange(this.getCode());
         });
     }
-    getCode() { return this.cm ? this.cm.getValue() : this.code; }
+    getCode() {
+        if (this.fileNames) {
+            if (this.cm) this.fileContent[this.activeName] = this.cm.getValue();
+            return this.fileNames.map(n => {
+                const text = this.fileContent[n];
+                const skip = this.importLineCounts[n];
+                if (!skip) return text;
+                const lines = text.split('\n');
+                let cut = skip;
+                while (cut < lines.length && lines[cut].trim() === '') cut++;
+                return lines.slice(cut).join('\n');
+            }).join('\n');
+        }
+        return this.cm ? this.cm.getValue() : this.code;
+    }
     setCode(code) {
         this.code = code;
-        if (this.cm) this.cm.setValue(code);
-        else { this.body.innerHTML = ''; this.mountStatic(code); }
+        const sections = this.opts.tabs !== false ? detectSections(code) : [];
+        if (sections.length) {
+            const split = splitFiles(code, sections);
+            this.fileNames = split.names;
+            this.tabOrder = split.order;
+            this.fileContent = split.content;
+            this.importLineCounts = split.importLineCounts;
+            this.activeName = split.order[0];
+            if (this.tabEls) this.tabEls.forEach((t, i) => t.classList.toggle('active', i === 0));
+        }
+        const active = this.fileNames ? this.fileContent[this.activeName] : code;
+        if (this.cm) this.cm.setValue(active);
+        else { this.body.innerHTML = ''; this.mountStatic(active); }
     }
     toggleWrap(btn) {
         this.wrap = !this.wrap;
@@ -584,6 +716,7 @@ function buildExercise(text, ctx) {
     head.append(
         h('span', `kind kind-${spec.kind || 'build'}`, KIND_LABEL[spec.kind] || 'Exercise'),
         spec.time ? h('span', 'ex-time', ICON.clock + esc(spec.time)) : '',
+        spec.difficulty ? h('span', `difficulty difficulty-${spec.difficulty}`, esc(spec.difficulty)) : '',
         status,
     );
     el.append(head, h('h3', 'ex-title', esc(spec.title || 'Exercise')));
@@ -612,7 +745,7 @@ function buildExercise(text, ctx) {
     const box = new CodeBox(Store.get(`code:${key}`, starter), {
         live: true, lineNumbers: true, label: spec.file || 'solution.py', className: 'exercise-box',
         buttons: hasTests ? [checkBtn] : [],
-        onChange: code => Store.set(`code:${key}`, code === starter ? null : code),
+        onChange: code => Store.set(`code:${key}`, code === box.initialCode ? null : code),
         onCheck: hasTests ? check : null,
     });
     checkBtn.onclick = check;
@@ -621,7 +754,7 @@ function buildExercise(text, ctx) {
     const tools = h('div', 'ex-tools');
     const resetBtn = iconBtn('reset', 'Restore the starter code', 'Reset');
     resetBtn.onclick = () => {
-        if (box.getCode() !== starter && !confirm('Replace your code with the starter code?')) return;
+        if (box.getCode() !== box.initialCode && !confirm('Replace your code with the starter code?')) return;
         box.setCode(starter);
         Store.set(`code:${key}`, null);
         feedback.hidden = true;
@@ -653,6 +786,13 @@ function buildExercise(text, ctx) {
     }
     tools.append(h('span', 'kbd-hint', hasTests ? 'Ctrl+Enter run · Ctrl+Shift+Enter check' : 'Ctrl+Enter run'));
     el.append(tools, extra);
+
+    if (s.followup) {
+        const followup = renderPlain(s.followup);
+        followup.classList.add('ex-followup');
+        followup.prepend(h('div', 'ex-followup-label', 'Solved — here\u2019s what an interviewer might ask next'));
+        el.append(followup);
+    }
 
     const paintStatus = () => { status.hidden = !isDone(key); el.classList.toggle('passed', isDone(key)); };
     paintStatus();

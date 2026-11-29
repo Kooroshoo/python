@@ -211,7 +211,7 @@ class CodeBox {
         if (this.fileNames) {
             const tabsRow = h('div', 'file-tabs');
             this.tabEls = this.tabOrder.map(name => {
-                const t = h('button', 'file-tab', `${ICON.file}<span>${esc(name)}</span>`);
+                const t = h('button', 'file-tab', esc(name));
                 t.type = 'button';
                 t.title = `Open ${name}`;
                 t.onclick = () => this.switchFile(name);

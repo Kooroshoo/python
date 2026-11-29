@@ -157,30 +157,23 @@ td:first-child { white-space: nowrap; }
 .code-head.solo { justify-content: flex-end; }
 .code-lang { display: inline-flex; align-items: center; gap: .55rem; font-weight: 600; font-size: .95rem; }
 .code-lang svg { width: 18px; height: 18px; }
-.file-tabs { display: flex; align-items: flex-end; gap: .2rem; padding: 0 0 0 .4rem; }
+.file-tabs { display: flex; align-items: flex-end; gap: .15rem; }
 .file-tab {
-    position: relative; z-index: 1; display: inline-flex; align-items: center; gap: .55rem;
-    font-family: var(--mono); font-size: .81rem; font-weight: 500; letter-spacing: .01em;
+    font-family: var(--mono); font-size: .76rem; font-weight: 500;
     color: var(--muted);
-    background: transparent; border: 1px solid transparent; border-bottom: none;
-    border-radius: 9px 9px 0 0;
-    padding: .65rem 1.1rem;
+    background: #dbdbdb; border: 1px solid var(--line-strong); border-bottom: none;
+    border-radius: 7px 7px 0 0;
+    padding: .4rem .75rem;
     cursor: pointer;
-    transition: color .15s ease, background .15s ease, border-color .15s ease;
+    transition: background .15s ease, color .15s ease;
 }
-.file-tab svg { width: 13px; height: 13px; stroke: currentColor; opacity: .45; flex-shrink: 0; }
-.file-tab:hover { color: var(--text); background: rgba(0, 0, 0, .035); }
+.file-tab:first-child { border-top-left-radius: var(--radius); }
+.file-tab:hover { background: #cfcfcf; color: var(--text); }
 .file-tab.active {
-    z-index: 2; color: var(--text); font-weight: 600;
-    background: var(--code-bg); border-color: var(--line-strong);
+    background: var(--text); color: #fff; font-weight: 600;
+    border-color: var(--text);
     margin-bottom: -1px;
-    box-shadow: 0 -1px 4px rgba(0, 0, 0, .05);
 }
-.file-tab.active::after {
-    content: ''; position: absolute; left: 10%; right: 10%; top: -1px; height: 2px;
-    background: var(--text); border-radius: 2px;
-}
-.file-tab.active svg { opacity: .85; }
 .code-actions { display: flex; align-items: center; gap: .25rem; }
 .icon-btn {
     display: inline-flex; align-items: center; justify-content: center; gap: .4rem;

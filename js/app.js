@@ -314,17 +314,35 @@ class CodeBox {
     getCode() {
         if (this.fileNames) {
             if (this.cm) this.fileContent[this.activeName] = this.cm.getValue();
-            return this.fileNames.map(n => {
+            // Remember where each file lands in the combined script, so error
+            // line numbers can be mapped back to the file and line in its tab.
+            this.lineMap = [];
+            let start = 1;
+            const code = this.fileNames.map(n => {
                 const text = this.fileContent[n];
-                const skip = this.importLineCounts[n];
-                if (!skip) return text;
                 const lines = text.split('\n');
-                let cut = skip;
-                while (cut < lines.length && lines[cut].trim() === '') cut++;
+                let cut = 0;
+                if (this.importLineCounts[n]) {
+                    cut = this.importLineCounts[n];
+                    while (cut < lines.length && lines[cut].trim() === '') cut++;
+                }
+                const kept = lines.length - cut;
+                this.lineMap.push({ name: n, start, end: start + kept - 1, cut });
+                start += kept;
                 return lines.slice(cut).join('\n');
             }).join('\n');
+            return code;
         }
         return this.cm ? this.cm.getValue() : this.code;
+    }
+    // "line 46" in the combined script -> "scheduler.py, line 21" as shown in the tab.
+    mapLines(text) {
+        if (!text || !this.lineMap) return text;
+        return text.replace(/\bline (\d+)/g, (m, num) => {
+            const n = Number(num);
+            const f = this.lineMap.find(e => n >= e.start && n <= e.end);
+            return f ? `${f.name}, line ${n - f.start + 1 + f.cut}` : m;
+        });
     }
     setCode(code) {
         this.code = code;
@@ -356,7 +374,7 @@ class CodeBox {
     showOutput(res, { hideEmpty = false, skipError = false } = {}) {
         this.out.innerHTML = '';
         if (res.stdout) this.out.append(h('div', 'out-label', 'Output'), preText(res.stdout));
-        if (res.error && !skipError) this.out.append(h('div', 'out-label err', 'Error'), preText(res.error, 'err'));
+        if (res.error && !skipError) this.out.append(h('div', 'out-label err', 'Error'), preText(this.mapLines(res.error), 'err'));
         const empty = !this.out.childElementCount;
         if (empty && !hideEmpty) this.out.append(h('div', 'out-empty', 'No output. Use <code>print()</code> to see values.'));
         this.out.hidden = empty && hideEmpty;
@@ -743,6 +761,8 @@ function buildExercise(text, ctx) {
         box.showLoading('Checking…');
         const res = await Py.run(box.getCode(), s.tests, () => box.showLoading('Loading Python (first run downloads ~10 MB)…'));
         box.showOutput(res, { hideEmpty: true, skipError: true });
+        res.error = box.mapLines(res.error);
+        (res.tests || []).forEach(t => { t.message = box.mapLines(t.message); });
         const ok = renderTestResults(feedback, res);
         if (ok) { markDone(key, true); paintStatus(); }
         box.setBusy(false);

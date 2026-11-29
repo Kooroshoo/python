@@ -141,6 +141,10 @@ scheduler = Scheduler([robot])
 scheduler.add_task(task)
 print("Can R1 do T1?", scheduler.can_do(robot, task))
 print("Tasks in a new scheduler:", len(Scheduler([]).tasks))
+
+print("Assigned:", scheduler.assign_all())
+scheduler.complete("R1")
+print("R1 after the trip:", robot)
 @@ tests
 from enum import Enum
 
@@ -326,6 +330,10 @@ scheduler = Scheduler([robot])
 scheduler.add_task(task)
 print("Can R1 do T1?", scheduler.can_do(robot, task))
 print("Tasks in a new scheduler:", len(Scheduler([]).tasks))
+
+print("Assigned:", scheduler.assign_all())
+scheduler.complete("R1")
+print("R1 after the trip:", robot)
 @@ notes
 **Crashes**
 
@@ -423,9 +431,9 @@ class ChargingStation:
         return position * (100 / self.charge_rate)
 
 s = ChargingStation(num_chargers=1, charge_rate=20)
-s.request("R1", battery=90)
+s.request("R1", battery=50)
 s.request("R2", battery=10)
-s.tick(1)
+s.leave("R1")
 print(s.charging, list(s.queue))
 @@ tests
 def station(num=1, rate=20):
@@ -560,9 +568,9 @@ class ChargingStation:
         return ids.index(robot_id) * (100 / self.charge_rate)
 
 s = ChargingStation(num_chargers=1, charge_rate=20)
-s.request("R1", battery=90)
+s.request("R1", battery=50)
 s.request("R2", battery=10)
-s.tick(1)
+s.leave("R1")
 print(s.charging, list(s.queue))
 @@ notes
 **Crashes**

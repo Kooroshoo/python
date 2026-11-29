@@ -148,7 +148,6 @@ td:first-child { white-space: nowrap; }
     border-radius: var(--radius);
     overflow: hidden;
 }
-.code-wrap .code-card { border-radius: 0 var(--radius) var(--radius); }
 .code-head {
     display: flex; align-items: center; justify-content: space-between;
     padding: .75rem .8rem .2rem 1.3rem;
@@ -157,7 +156,7 @@ td:first-child { white-space: nowrap; }
 .code-head.solo { justify-content: flex-end; }
 .code-lang { display: inline-flex; align-items: center; gap: .55rem; font-weight: 600; font-size: .95rem; }
 .code-lang svg { width: 18px; height: 18px; }
-.file-tabs { display: flex; align-items: flex-end; gap: .15rem; }
+.file-tabs { display: flex; align-items: flex-end; gap: .15rem; margin-left: var(--radius); }
 .file-tab {
     font-family: var(--mono); font-size: .76rem; font-weight: 500;
     color: var(--muted);
@@ -167,7 +166,6 @@ td:first-child { white-space: nowrap; }
     cursor: pointer;
     transition: background .15s ease, color .15s ease;
 }
-.file-tab:first-child { border-top-left-radius: var(--radius); }
 .file-tab:hover { background: #cfcfcf; color: var(--text); }
 .file-tab.active {
     background: var(--text); color: #fff; font-weight: 600;
@@ -186,7 +184,7 @@ td:first-child { white-space: nowrap; }
 .icon-btn.labeled { padding: 0 .95rem 0 .75rem; border-color: var(--line-strong); background: rgba(255, 255, 255, .35); }
 .icon-btn:disabled { opacity: .5; }
 .icon-btn svg, .code-lang svg, .timer-icon svg, .ex-time svg {
-    width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+    width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; display: block;
 }
 .check-btn { background: var(--text) !important; color: #fff; border-color: var(--text) !important; }
 .check-btn:hover:not(:disabled) { background: #000 !important; }
@@ -324,7 +322,8 @@ pre.err { color: var(--red); }
 .difficulty { font-size: .76rem; font-weight: 700; padding: .15rem .65rem; border-radius: 999px; background: #fee2e2; color: #991b1b; }
 .ex-time { display: inline-flex; align-items: center; gap: .3rem; font-size: .82rem; color: var(--muted); }
 .ex-time svg { width: 15px; height: 15px; }
-.status-pill { margin-left: auto; font-size: .78rem; font-weight: 700; padding: .12rem .7rem; border-radius: 999px; background: var(--green-bg); color: var(--green); }
+.status-pill { font-size: .78rem; font-weight: 700; padding: .12rem .7rem; border-radius: 999px; background: var(--green-bg); color: var(--green); }
+.ex-head-right { margin-left: auto; display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
 .ex-followup { display: none; margin-top: 1.2rem; padding-top: 1.1rem; border-top: 1px dashed var(--line); }
 .exercise.passed .ex-followup { display: block; }
 .ex-followup-label { font-size: .82rem; font-weight: 700; color: var(--green); margin-bottom: .6rem; }
@@ -350,12 +349,15 @@ pre.err { color: var(--red); }
 .test-list .fail .t-mark { color: var(--red); }
 
 .timer {
-    display: flex; align-items: center; gap: .7rem; margin: 1rem 0 .2rem;
-    padding: .55rem .6rem .55rem 1rem; border: 1px solid var(--line-strong); border-radius: 999px; width: fit-content;
+    display: flex; align-items: center; gap: .4rem; margin: 0;
+    padding: .3rem .5rem .3rem .7rem; border: 1px solid var(--line-strong); border-radius: 999px; width: fit-content;
 }
-.timer-display { font-family: var(--mono); font-weight: 700; font-size: 1.05rem; min-width: 3.4rem; }
+.timer-icon { display: inline-flex; align-items: center; }
+.timer-display { font-family: var(--mono); font-weight: 700; font-size: .92rem; min-width: 2.9rem; line-height: 1; }
 .timer.running { border-color: #86d69e; background: #f0fdf4; }
 .timer.over { border-color: #f4b4ae; background: var(--red-bg); color: var(--red); }
+.timer .pill-btn { padding: .2rem .7rem; font-size: .8rem; }
+.timer .text-btn { font-size: .8rem; }
 .pill-btn { border: 0; border-radius: 999px; padding: .3rem .95rem; background: var(--text); color: #fff; font-size: .86rem; font-weight: 600; }
 
 /* ---------- Home ---------- */

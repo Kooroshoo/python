@@ -152,7 +152,8 @@ function splitFiles(code, sections) {
         const end = i + 1 < sections.length ? sections[i + 1].startLine : lines.length;
         const name = `${s.label.replace(/\s+/g, '_')}.py`;
         names.push(name);
-        let body = lines.slice(s.startLine, end).join('\n');
+        // Skip the divider comment line itself — it's only a boundary marker, not real code.
+        let body = lines.slice(s.startLine + 1, end).join('\n').replace(/^\n+/, '');
         if (i === 0 && preamble) body = preamble + '\n\n' + body;
         content[name] = body;
     });
@@ -179,12 +180,17 @@ function splitFiles(code, sections) {
         });
     const importLineCounts = {};
     if (importLines.length) {
-        // Strip import lines from a previous render (e.g. restored from a
-        // saved edit) so re-splitting never stacks up duplicate lines.
+        // Strip a stale copy of exactly these generated import lines (e.g. from a
+        // previous render), not just any import statement — the real code here
+        // may legitimately start with its own `import`, which must not be stripped.
         const mainLines = content[mainName].split('\n');
         let cut = 0;
-        while (cut < mainLines.length && /^(from|import)\s+\w+/.test(mainLines[cut])) cut++;
-        while (cut < mainLines.length && mainLines[cut].trim() === '') cut++;
+        while (cut < importLines.length && mainLines[cut] === importLines[cut]) cut++;
+        if (cut === importLines.length) {
+            while (cut < mainLines.length && mainLines[cut].trim() === '') cut++;
+        } else {
+            cut = 0;
+        }
         content[mainName] = importLines.join('\n') + '\n\n' + mainLines.slice(cut).join('\n');
         importLineCounts[mainName] = importLines.length;
     }
@@ -713,15 +719,16 @@ function buildExercise(text, ctx) {
     el.id = id;
     const head = h('div', 'ex-head');
     const status = h('span', 'status-pill', 'Passed');
+    const headRight = h('div', 'ex-head-right');
+    headRight.append(status, spec.timer ? buildTimer(Number(spec.timer), `timer:${key}`) : '');
     head.append(
         h('span', `kind kind-${spec.kind || 'build'}`, KIND_LABEL[spec.kind] || 'Exercise'),
-        spec.time ? h('span', 'ex-time', ICON.clock + esc(spec.time)) : '',
+        (spec.time && !spec.timer) ? h('span', 'ex-time', ICON.clock + esc(spec.time)) : '',
         spec.difficulty ? h('span', `difficulty difficulty-${spec.difficulty}`, esc(spec.difficulty)) : '',
-        status,
+        headRight,
     );
     el.append(head, h('h3', 'ex-title', esc(spec.title || 'Exercise')));
     if (s.prompt) el.append(renderPlain(s.prompt));
-    if (spec.timer) el.append(buildTimer(Number(spec.timer), `timer:${key}`));
 
     const hasTests = !!s.tests;
     const checkBtn = h('button', 'icon-btn labeled check-btn', ICON.tick + '<span>Check</span>');

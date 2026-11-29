@@ -30,17 +30,15 @@ time: 60 min
 timer: 60
 file: scheduler.py
 @@ prompt
-You're given a robot task scheduler, split across two files:
+You're given a robot task scheduler, in one file:
 
-- `models.py`: the `Task` and `Robot` data
-- `scheduler.py`: gives each task, most urgent first, to the nearest idle robot that keeps at least 10% battery after the trip (each metre costs 0.5%)
+- `scheduler.py`: the `Task` and `Robot` data, and a `Scheduler` that gives each task, most urgent first, to the nearest idle robot that keeps at least 10% battery after the trip (each metre costs 0.5%)
 
 **Your tasks**
 
 1. Find, prioritize and fix the issues.
-2. Performance: `assign_all()` re-sorts every task on each call. Make it scale.
-3. Write tests for: priority order, low battery, no idle robots, completing a task.
-4. **Extension:** make the robot-selection rule configurable (e.g. nearest or highest battery).
+2. **Optional:** add a few quick tests for the key cases.
+3. **Extension:** make the robot-selection rule configurable (e.g. nearest or highest battery).
 @@ followup
 <details><summary>What happens with 10,000 tasks and 500 robots? How would you speed it up?</summary>
 
@@ -68,9 +66,9 @@ A Factory: one function, `make_robot(kind, id, position)`, that knows how each k
 </details>
 @@ starter
 from dataclasses import dataclass
+import math
 
 
-# --- models
 @dataclass
 class Task:
     id: str
@@ -86,10 +84,6 @@ class Robot:
     position: tuple
     battery: float         # percent, 0-100
     current_task: Task = None
-
-
-# --- scheduler
-import math
 
 
 class Scheduler:
@@ -231,8 +225,11 @@ def test_duplicate_task_id_is_rejected():
 from dataclasses import dataclass
 from enum import Enum
 from typing import Optional
+import heapq
+import itertools
+import math
 
-# --- models
+
 class Status(str, Enum):
     PENDING = "pending"
     ASSIGNED = "assigned"
@@ -255,11 +252,6 @@ class Robot:
     battery: float         # percent, 0-100
     current_task: Optional[Task] = None
 
-
-# --- scheduler
-import heapq
-import itertools
-import math
 
 BATTERY_PER_METRE = 0.5
 MIN_BATTERY_AFTER_TRIP = 10
@@ -367,7 +359,7 @@ print(r1.position, r1.battery, r1.current_task)
 10. `if robot:` → `if robot is not None:` (clearer intent).
 11. Magic numbers `0.5` and `10` → named constants.
 
-**Performance:** a heap of `(-priority, counter, task)` replaces re-sorting every call: O(log n) per task instead of O(n log n). The counter keeps ties in the order added, and stops Python ever comparing two `Task`s.
+**Performance (follow-up):** a heap of `(-priority, counter, task)` replaces re-sorting every call: O(log n) per task instead of O(n log n). The counter keeps ties in the order added, and stops Python ever comparing two `Task`s.
 
 **Extension:** pass the rule in (`choose=nearest_robot` or `choose=highest_battery`). That's the Strategy pattern.
 @@@
@@ -384,9 +376,8 @@ You're given a robot charging station, in one file:
 **Your tasks**
 
 1. Find, prioritize and fix the issues.
-2. Performance: taking the next robot from the queue is O(n). Make it O(1).
-3. Write tests for: queueing, a robot finishing, a robot leaving early.
-4. **Extension:** add `subscribe(callback)`, called with a robot's id when it finishes.
+2. **Optional:** add a few quick tests for the key cases.
+3. **Extension:** add `subscribe(callback)`, called with a robot's id when it finishes.
 @@ followup
 <details><summary>Why is <code>list.pop(0)</code> a problem? What would you use?</summary>
 
@@ -612,7 +603,7 @@ print(station.charging, list(station.queue))
 9. `leave()` deletes from the list while looping. Rebuild it instead: `self.queue = deque((r, b) for r, b in self.queue if r != robot_id)`.
 10. No validation of `battery` (negative, > 100).
 
-**Performance:** `queue` as a list: `pop(0)` is O(n). `collections.deque` with `popleft()` is O(1).
+**Performance (follow-up):** `queue` as a list: `pop(0)` is O(n). `collections.deque` with `popleft()` is O(1).
 
 **Extension:** `subscribe()` is the Observer pattern: the station calls every listener without knowing who they are.
 @@@
@@ -630,7 +621,7 @@ You're given a robot that follows a path, in one file:
 
 1. Find, prioritize and fix the issues.
 2. Implement the `speed` property: reject values ≤ 0, also when changed later.
-3. Write tests for: straight line, target directly above, overshoot, `step()` after done.
+3. **Optional:** add a few quick tests for the key cases.
 4. **Extension:** add `eta()`: the remaining time in seconds.
 @@ followup
 <details><summary>Why <code>atan2</code> instead of <code>atan</code>?</summary>
@@ -880,7 +871,7 @@ You're given a warehouse inventory system, split across two files:
 
 1. Find, prioritize and fix the issues.
 2. Implement `Inventory.transaction()`: restore the stock if the block raises.
-3. Write tests for: restocking, cancelling, two SKUs on one shelf, an unknown SKU.
+3. **Optional:** add a few quick tests for the key cases.
 4. **Extension:** make `pick_list` return `{shelf: [(sku, qty), ...]}`.
 @@ followup
 <details><summary>Why is storing the caller's <code>items</code> dict directly risky?</summary>

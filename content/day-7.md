@@ -1,6 +1,6 @@
 # Mock interview day
 
-Today is the real thing: three full 60-minute sessions, one per sitting, under interview conditions, easiest first. Each mock gives you an unfamiliar codebase. You read it, explain it, find and fix the bugs in priority order, test, and summarise. Press **Check** to run the hidden test suite, but only once you think you're done, the way you'd hand in work to an interviewer.
+Today is the real thing: six full 60-minute sessions, one per sitting, under interview conditions, easiest first. Most mocks give you an unfamiliar codebase: you read it, explain it, find and fix the bugs in priority order, test, and summarise. One (Fleet monitor) hands you a spec instead, and you design and build it from scratch. Press **Check** to run the hidden test suite, but only once you think you're done, the way you'd hand in work to an interviewer.
 
 ## Rules
 
@@ -485,7 +485,470 @@ print(s.assign_all())
 
 **Pythonic/testing:** a custom `UnknownTaskError(KeyError)` is still a `KeyError` to any caller that catches that, but it documents *why* — more useful than a bare `KeyError` in a traceback.
 @@@
-title: Mock 2 · Inventory and order picking
+title: Mock 2 · Charging station
+kind: mock
+time: 60 min
+timer: 60
+file: charging.py
+@@ prompt
+You're given a charging station that queues robots when every charger is busy. `tick(minutes)` advances simulated time; robots that reach 100% leave automatically and free up their charger for whoever's next in line.
+
+**Your tasks**
+- **Debug:** find and fix the bugs — some crash immediately, others silently produce the wrong result.
+- **Implement:** `tick()` is marked `# IMPLEMENT` — it should also tell the caller which robots just finished charging.
+@@ followup
+<details><summary>Why is <code>list.pop(0)</code> a problem for the queue? What would you use instead?</summary>
+
+It's O(n): every remaining element has to shift down one slot. A `collections.deque` makes both ends O(1) instead.
+</details>
+
+<details><summary>How would you make <code>wait_time</code> more accurate?</summary>
+
+Right now it ignores how charged the robots ahead already are and how many chargers run in parallel. A better estimate would track each queued robot's own target and sum `(100 - battery) / charge_rate` for whichever chargers free up soonest — more bookkeeping, for a number that's still only an estimate.
+</details>
+
+<details><summary>What if two threads called <code>request()</code> at the same time?</summary>
+
+A race condition: both could see `len(self.charging) < self.num_chargers` as true and both claim a charger. A `threading.Lock` around the check-and-assign, or a single atomic update in a real datastore, avoids it.
+</details>
+
+<details><summary>Why does the fixed <code>leave()</code> rebuild <code>self.queue</code> with a list comprehension instead of deleting by index inside the loop?</summary>
+
+Deleting from a list while iterating over it by index can skip the entry right after the one just removed, since every later index shifts down by one. Rebuilding the list from scratch sidesteps the problem entirely.
+</details>
+@@ starter
+class ChargingStation:
+    def __init__(self, num_chargers, charge_rate):
+        self.num_chargers = num_chargers
+        self.charge_rate = charge_rate      # percent per minute
+        self.charging = {}                  # robot_id -> battery
+        self.queue = []
+
+    def request(self, robot_id, battery):
+        if len(self.charging) < self.num_chargers:
+            self.charging[robot_id] = battery
+        else:
+            self.queue.append((robot_id, battery))
+
+    def tick(self, minutes):
+        # IMPLEMENT: callers need to know who just finished charging — collect
+        # and return a list of robot ids that reach 100% this tick.
+        for robot_id in self.charging:
+            self.charging[robot_id] += self.charge_rate * minutes
+            if self.charging[robot_id] >= 100:
+                del self.charging[robot_id]
+                self._next_in_line()
+
+    def _next_in_line(self):
+        if self.queue:
+            robot_id, battery = self.queue.pop(0)
+            self.charging[robot_id] = battery
+
+    def leave(self, robot_id):
+        if robot_id in self.charging:
+            del self.charging[robot_id]
+        for i, (rid, _) in enumerate(self.queue):
+            if rid == robot_id:
+                del self.queue[i]
+
+    def wait_time(self, robot_id):
+        position = [rid for rid, _ in self.queue].index(robot_id)
+        return position * (100 / self.charge_rate)
+
+s = ChargingStation(num_chargers=1, charge_rate=20)
+s.request("R1", battery=50)
+s.request("R2", battery=0)
+print(s.tick(1))
+@@ tests
+def station(num=1, rate=20):
+    return ChargingStation(num_chargers=num, charge_rate=rate)
+
+def test_request_fills_an_empty_charger():
+    s = station()
+    s.request("R1", battery=50)
+    assert s.charging == {"R1": 50}
+    assert s.queue == []
+
+def test_request_queues_when_all_chargers_busy():
+    s = station()
+    s.request("R1", battery=50)
+    s.request("R2", battery=10)
+    assert "R2" not in s.charging
+    assert s.queue == [("R2", 10)]
+
+def test_request_rejects_invalid_battery():
+    s = station()
+    with raises(ValueError):
+        s.request("R1", battery=150)
+    with raises(ValueError):
+        s.request("R2", battery=-1)
+
+def test_request_rejects_a_robot_already_charging():
+    s = station()
+    s.request("R1", battery=50)
+    with raises(ValueError):
+        s.request("R1", battery=10)
+
+def test_request_rejects_a_robot_already_queued():
+    s = station(num=1)
+    s.request("R1", battery=10)
+    s.request("R2", battery=10)
+    with raises(ValueError):
+        s.request("R2", battery=20)
+
+def test_zero_charge_rate_rejected_at_construction():
+    with raises(ValueError):
+        ChargingStation(num_chargers=1, charge_rate=0)
+
+def test_tick_charges_robots_by_rate_times_minutes():
+    s = station(rate=10)
+    s.request("R1", battery=50)
+    s.tick(2)
+    assert s.charging["R1"] == 70
+
+def test_tick_removes_and_returns_robots_that_finish():
+    s = station(rate=100)
+    s.request("R1", battery=50)
+    finished = s.tick(1)
+    assert finished == ["R1"]
+    assert "R1" not in s.charging
+
+def test_tick_pulls_next_robot_from_queue_when_one_finishes():
+    s = station(num=1, rate=100)
+    s.request("R1", battery=50)
+    s.request("R2", battery=0)
+    s.tick(1)
+    assert s.charging == {"R2": 0}
+
+def test_leave_while_charging_frees_the_charger_for_the_queue():
+    s = station(num=1, rate=10)
+    s.request("R1", battery=50)
+    s.request("R2", battery=0)
+    s.leave("R1")
+    assert s.charging == {"R2": 0}
+
+def test_leave_while_queued_removes_from_queue():
+    s = station(num=1, rate=10)
+    s.request("R1", battery=50)
+    s.request("R2", battery=0)
+    s.leave("R2")
+    assert s.queue == []
+
+def test_leave_unknown_robot_is_a_no_op():
+    s = station()
+    s.leave("ghost")
+
+def test_wait_time_for_first_in_queue_is_zero_chargers_away():
+    s = station(num=1, rate=25)
+    s.request("R1", battery=0)
+    s.request("R2", battery=0)
+    assert s.wait_time("R2") == 0
+
+def test_wait_time_unknown_robot_raises_clear_error():
+    s = station()
+    with raises(ValueError):
+        s.wait_time("ghost")
+@@ solution
+class ChargingStation:
+    def __init__(self, num_chargers, charge_rate):
+        if charge_rate <= 0:
+            raise ValueError("charge_rate must be positive")
+        self.num_chargers = num_chargers
+        self.charge_rate = charge_rate      # percent per minute
+        self.charging = {}                  # robot_id -> battery
+        self.queue = []
+
+    def _known(self, robot_id):
+        return robot_id in self.charging or any(rid == robot_id for rid, _ in self.queue)
+
+    def request(self, robot_id, battery):
+        if not 0 <= battery <= 100:
+            raise ValueError("battery must be between 0 and 100")
+        if self._known(robot_id):
+            raise ValueError(f"robot {robot_id} already has a pending or active charge")
+        if len(self.charging) < self.num_chargers:
+            self.charging[robot_id] = battery
+        else:
+            self.queue.append((robot_id, battery))
+
+    def tick(self, minutes):
+        """Advance time; return the ids of robots that reach 100% this tick."""
+        finished = []
+        for robot_id in list(self.charging):                  # fix: snapshot before mutating
+            self.charging[robot_id] = min(100, self.charging[robot_id] + self.charge_rate * minutes)
+            if self.charging[robot_id] >= 100:
+                del self.charging[robot_id]
+                finished.append(robot_id)
+        for _ in finished:
+            self._next_in_line()
+        return finished
+
+    def _next_in_line(self):
+        if self.queue:
+            robot_id, battery = self.queue.pop(0)
+            self.charging[robot_id] = battery
+
+    def leave(self, robot_id):
+        if robot_id in self.charging:
+            del self.charging[robot_id]
+            self._next_in_line()                               # fix: a free charger goes to the next in line
+        else:
+            self.queue = [(rid, b) for rid, b in self.queue if rid != robot_id]   # fix: rebuild, don't mutate mid-loop
+
+    def wait_time(self, robot_id):
+        ids = [rid for rid, _ in self.queue]
+        if robot_id not in ids:
+            raise ValueError(f"robot {robot_id} is not waiting in the queue")
+        return ids.index(robot_id) * (100 / self.charge_rate)
+
+s = ChargingStation(num_chargers=1, charge_rate=20)
+s.request("R1", battery=50)
+s.request("R2", battery=0)
+print(s.tick(1))
+@@ hint
+- `tick()` loops over `self.charging` and deletes from it inside the same loop — what does Python do if you mutate a dict while iterating over it?
+- What happens if `charge_rate` is `0`? Where does that actually blow up?
+- `wait_time()` calls `.index()` on a plain list — what does that raise if the robot isn't in it, and is that a helpful error on its own?
+- `leave()` frees a charger slot. Does anything happen afterwards for the robot that's been waiting?
+- Can the same `robot_id` be passed to `request()` twice? What would that do to `self.charging` and `self.queue`?
+- `leave()`'s second loop deletes from `self.queue` while iterating over `enumerate(self.queue)` — is that safe in general?
+- `tick()` returns nothing right now — what would a caller actually need to know after calling it?
+@@ notes
+**Issues in priority order:** (1) crash: `tick()` deletes from `self.charging` while iterating over it directly, raising `RuntimeError: dictionary changed size during iteration` — iterate over `list(self.charging)` instead; (2) crash: `charge_rate <= 0` doesn't fail until `wait_time()` divides by it much later — validate eagerly, in the constructor; (3) crash: `wait_time()` raises a bare, confusing `ValueError` from `.index()` for a robot that isn't queued — catch it and raise a clearer one; (4) wrong result: `leave()` frees a charger but never calls `_next_in_line()`, so the next robot keeps waiting even though a charger is free; (5) wrong result: `request()` has no guard against registering the same robot twice, charging or queued; (6) latent: deleting from `self.queue` by index while iterating over it in `leave()` can skip entries — rebuild the list instead.
+
+**Data structure:** `self.queue` is a plain list used as a FIFO queue — `pop(0)` and index-based deletion are both O(n). A `collections.deque` would make both ends O(1); it's kept as a list here to match the code you'd actually be handed in an interview, and flagged as a follow-up instead.
+
+**OOP/design:** nothing to add here — this one is intentionally plain procedural code, the same shape a lot of real production code is in before anyone's reached for a pattern. The lesson is purely "read it, trust nothing, verify with a crash/wrong-result/latent sweep."
+
+**Testing:** validating `charge_rate` and `battery` eagerly, at the constructor and `request()`, means a bad call fails immediately at the call site instead of producing a confusing error several calls later, inside `tick()` or `wait_time()`.
+@@@
+title: Mock 3 · Path follower
+kind: mock
+time: 60 min
+timer: 60
+file: path_follower.py
+@@ prompt
+You're given a robot that follows a list of `(x, y)` waypoints at constant speed. `step(dt)` advances it for `dt` seconds; `waypoints[0]` is its starting position.
+
+**Your tasks**
+- **Debug:** find and fix the bugs — most are about floating-point and geometry edge cases, not control flow.
+- **Implement:** add `eta()`, marked `# IMPLEMENT` — the estimated remaining time, in seconds, to finish the path.
+@@ followup
+<details><summary>Why <code>math.atan2</code> instead of <code>math.atan</code>?</summary>
+
+`atan(dy / dx)` only ever returns an angle between -90° and 90°, so it's wrong whenever the target is behind the robot, and it crashes outright when `dx` is `0`. `atan2(dy, dx)` takes both signs into account, covers the full -180° to 180° range, and never divides by anything.
+</details>
+
+<details><summary>Why not compare floats with <code>==</code>?</summary>
+
+Floating-point arithmetic accumulates tiny rounding errors, so a value that's "mathematically" exactly the target almost never prints as exactly equal to it. Compare with a tolerance instead (`<=`, or `math.isclose`).
+</details>
+
+<details><summary>If <code>dt</code> is large, the robot could skip past a waypoint in a single <code>step()</code>. How would you handle the leftover movement?</summary>
+
+Clamp the move to the remaining distance, snap to the waypoint, advance `self.index`, and carry the leftover `dt` (or leftover distance) into the next waypoint's segment instead of discarding it.
+</details>
+
+<details><summary>What else, besides robots, uses this exact "distance, direction, step" pattern?</summary>
+
+Anything moving towards a target at a fixed rate — a progress bar's current value, a camera panning towards a point, an animation easing towards a target frame. The geometry is the same whether "distance" means metres or percent.
+</details>
+@@ starter
+import math
+
+
+class PathFollower:
+    def __init__(self, waypoints, speed, tolerance=0):
+        self.waypoints = waypoints
+        self.speed = speed               # m/s
+        self.tolerance = tolerance
+        self.index = 1
+        self.position = waypoints[0]
+
+    def heading(self):
+        """Angle in degrees from the current position to the next waypoint."""
+        target = self.waypoints[self.index]
+        dx = target[0] - self.position[0]
+        dy = target[1] - self.position[1]
+        return math.degrees(math.atan(dy / dx))
+
+    def step(self, dt):
+        """Move for dt seconds towards the current waypoint."""
+        target = self.waypoints[self.index]
+        dist = math.dist(self.position, target)
+        if dist == self.tolerance:
+            self.index += 1
+            return
+        move = self.speed * dt
+        ratio = move / dist
+        self.position = (
+            self.position[0] + (target[0] - self.position[0]) * ratio,
+            self.position[1] + (target[1] - self.position[1]) * ratio,
+        )
+
+    def remaining_distance(self):
+        """Straight-line distance left to travel to finish the whole path."""
+        total = math.dist(self.position, self.waypoints[self.index])
+        for i in range(self.index, len(self.waypoints) - 2):
+            total += math.dist(self.waypoints[i], self.waypoints[i + 1])
+        return total
+
+    def eta(self):
+        # IMPLEMENT: remaining time in seconds at the current speed
+        raise NotImplementedError
+
+    def done(self):
+        return self.index == len(self.waypoints)
+
+
+f = PathFollower([(0, 0), (10, 0), (10, 10)], speed=2)
+f.step(1)
+print(f.position)
+@@ tests
+def test_empty_waypoints_raises_value_error():
+    with raises(ValueError):
+        PathFollower([], speed=1)
+
+def test_non_positive_speed_raises_value_error():
+    with raises(ValueError):
+        PathFollower([(0, 0), (1, 0)], speed=0)
+
+def test_heading_straight_line():
+    f = PathFollower([(0, 0), (10, 0)], speed=1)
+    assert f.heading() == 0
+
+def test_heading_target_directly_above_does_not_crash():
+    f = PathFollower([(0, 0), (0, 5)], speed=1)
+    assert f.heading() == 90
+
+def test_heading_target_behind_and_left_uses_full_range():
+    f = PathFollower([(0, 0), (-5, 0)], speed=1)
+    assert f.heading() == 180
+
+def test_step_moves_towards_target_without_overshoot():
+    f = PathFollower([(0, 0), (10, 0)], speed=2)
+    f.step(1)
+    assert f.position == (2.0, 0.0)
+    assert not f.done()
+
+def test_step_overshoot_snaps_to_waypoint_and_advances():
+    f = PathFollower([(0, 0), (1, 0), (1, 10)], speed=100)
+    f.step(1)
+    assert f.position == (1, 0)
+    assert f.index == 2
+
+def test_step_after_done_is_a_no_op():
+    f = PathFollower([(0, 0), (1, 0)], speed=100)
+    f.step(1)
+    assert f.done()
+    f.step(1)
+    assert f.position == (1, 0)
+
+def test_heading_after_done_raises_clear_error():
+    f = PathFollower([(0, 0), (1, 0)], speed=100)
+    f.step(1)
+    with raises(ValueError):
+        f.heading()
+
+def test_remaining_distance_includes_every_segment():
+    f = PathFollower([(0, 0), (3, 0), (3, 4)], speed=1)
+    assert f.remaining_distance() == 7.0
+
+def test_remaining_distance_zero_when_done():
+    f = PathFollower([(0, 0), (1, 0)], speed=100)
+    f.step(1)
+    assert f.remaining_distance() == 0
+
+def test_eta_uses_remaining_distance_and_speed():
+    f = PathFollower([(0, 0), (10, 0)], speed=2)
+    assert f.eta() == 5.0
+
+def test_multi_step_reaches_final_waypoint():
+    f = PathFollower([(0, 0), (4, 0), (4, 3)], speed=1)
+    for _ in range(10):
+        f.step(1)
+    assert f.done()
+    assert f.position == (4, 3)
+@@ solution
+import math
+
+
+class PathFollower:
+    def __init__(self, waypoints, speed, tolerance=0.01):
+        if not waypoints:
+            raise ValueError("waypoints must not be empty")
+        if speed <= 0:
+            raise ValueError("speed must be positive")
+        self.waypoints = waypoints
+        self.speed = speed               # m/s
+        self.tolerance = tolerance
+        self.index = 1
+        self.position = waypoints[0]
+
+    def heading(self):
+        """Angle in degrees from the current position to the next waypoint."""
+        if self.done():
+            raise ValueError("path is already done")
+        target = self.waypoints[self.index]
+        dx = target[0] - self.position[0]
+        dy = target[1] - self.position[1]
+        return math.degrees(math.atan2(dy, dx))      # fix: handles dx == 0 and every quadrant
+
+    def step(self, dt):
+        """Move for dt seconds towards the current waypoint."""
+        if self.done():
+            return
+        target = self.waypoints[self.index]
+        dist = math.dist(self.position, target)
+        move = self.speed * dt
+        if dist <= self.tolerance or move >= dist:    # fix: tolerance and overshoot, not == 
+            self.position = target
+            self.index += 1
+            return
+        ratio = move / dist
+        self.position = (
+            self.position[0] + (target[0] - self.position[0]) * ratio,
+            self.position[1] + (target[1] - self.position[1]) * ratio,
+        )
+
+    def remaining_distance(self):
+        """Straight-line distance left to travel to finish the whole path."""
+        if self.done():
+            return 0.0
+        total = math.dist(self.position, self.waypoints[self.index])
+        for i in range(self.index, len(self.waypoints) - 1):     # fix: - 1, not - 2
+            total += math.dist(self.waypoints[i], self.waypoints[i + 1])
+        return total
+
+    def eta(self):
+        """Estimated remaining time in seconds at the current speed."""
+        return self.remaining_distance() / self.speed
+
+    def done(self):
+        return self.index == len(self.waypoints)
+
+
+f = PathFollower([(0, 0), (10, 0), (10, 10)], speed=2)
+f.step(1)
+print(f.position)
+@@ hint
+- `heading()` divides `dy / dx` — what happens when the target is directly above or below the robot (`dx == 0`)?
+- `atan()` alone can only return values across one 180° half — is that correct for a target behind and to the left of the robot?
+- `step()` checks `dist == self.tolerance` — when does a computed float distance land on an *exact* value like that?
+- What happens if `step()` or `heading()` is called again after `done()` is already `True`?
+- `step()` computes `ratio = move / dist` without checking `move` against `dist` first — what happens if the robot's speed would carry it past the waypoint in one step?
+- `remaining_distance()`'s loop is `range(self.index, len(self.waypoints) - 2)` — trace it by hand for a 3-waypoint path. Which segment gets skipped?
+- Default `tolerance=0` — is that a safe default to compare floats against?
+@@ notes
+**Issues in priority order:** (1) crash: `heading()` computes `dy / dx`, raising `ZeroDivisionError` whenever the target is directly above or below the robot; (2) wrong result: even when it doesn't crash, `atan(dy / dx)` gives the wrong angle for targets behind the robot — `atan2(dy, dx)` fixes both at once; (3) crash: calling `step()` or `heading()` once the path is already `done()` raises `IndexError` — guard with an early return; (4) wrong result: `step()` compares `dist == self.tolerance`, which almost never matches for floats — use `dist <= self.tolerance`; (5) wrong result: `step()` never clamps an overshoot, so a large `dt` can send the robot past the waypoint instead of stopping on it; (6) wrong result: `remaining_distance()`'s range stops one segment too early, silently dropping the last leg's distance; (7) latent: `tolerance=0` is a fragile default for a floating-point comparison — a small positive value is safer.
+
+**Data structure:** nothing exotic here — this is the same `(x, y)` tuple math you'd use for any "move towards a point" logic (camera panning, UI animation, pathing). The exercise is about rigor with floats and edge cases, not the data structure itself.
+
+**OOP/design:** no patterns here either, by design — not every real task needs one, and forcing one in would be exactly the "jammed in" problem this mock set is trying to avoid.
+
+**Testing:** cover the edge cases explicitly, not just the common path — a target straight ahead, one directly above (`dx == 0`), an overshoot (`dt` larger than needed), and calling `step()` again after the path is already done.
+@@@
+title: Mock 4 · Inventory and order picking
 kind: mock
 time: 60 min
 timer: 60
@@ -498,7 +961,10 @@ You're given a warehouse inventory system that reserves and releases stock for o
 - `reporting.py`: reports low stock and most-requested items
 - `inventory.py`: brings it together, reserving, picking, and cancelling stock for orders
 
-Each file has something broken or missing. Find and fix it.
+**Your tasks**
+- **Debug:** `models.py` and `inventory.py` both have real bugs. Find and fix them.
+- **Implement:** `observers.py`'s `ThrottledMixin`/`LowStockAlerter`, `reporting.py`'s `top_requested()`, `models.py`'s `from_legacy_dict()`, and `inventory.py`'s `restock()`/`total_reserved` are all marked `# IMPLEMENT`.
+- **Refactor:** `inventory.py`'s `reserve()` should validate and mutate state as two separate, testable steps, and roll back cleanly if anything fails partway through.
 @@ followup
 <details><summary>Two pickers reserve the last item at the same moment. What goes wrong and how do you fix it?</summary>
 
@@ -937,7 +1403,205 @@ print(inv.can_fulfil(o2))
 
 **Testing:** `_atomic()` is a context manager — its `except` branch only runs if something inside the `with` block raises, which is exactly when you need the rollback. Pulling validation into `_validate()` means you can unit-test "is this order fulfillable" without ever touching `self.reserved`.
 @@@
-title: Mock 3 · Warehouse robot task manager
+title: Mock 5 · Fleet monitor (build from scratch)
+kind: mock
+time: 60 min
+timer: 60
+file: fleet_monitor.py
+@@ prompt
+No existing code this time, just a spec — you're designing and building a `FleetMonitor` from scratch.
+
+An event has a `timestamp` (seconds), a `robot_id`, and a `kind` — one of `start_task`, `end_task`, `heartbeat`, or `error`. Events can arrive slightly out of order (buffered network messages); reject unknown kinds.
+
+**Your tasks** — `record(event)` stores it; `events_between(robot_id, start, end)` returns that robot's events in `[start, end]`, in time order; `silent_robots(now, timeout)` returns ids of robots not heard from for more than `timeout` seconds; `busy_time(robot_id)` returns total seconds between each `start_task` and its matching `end_task`.
+
+This one runs differently from the rest: spend the first 5 minutes designing out loud and explaining your data structure choices, *before* writing anything. Build it (30 min), run **Check**, then spend the last 15 minutes writing a couple more of your own tests for edge cases hidden tests might have missed.
+@@ followup
+<details><summary>Why did you pick that data structure for events?</summary>
+
+A `dict` of lists, one per robot, keeps every query scoped to a single robot's events instead of scanning everything ever recorded. Inserting with `bisect.insort` keeps each list sorted as events arrive, even out of order, so range queries never need to re-sort.
+</details>
+
+<details><summary>How does <code>events_between</code> scale with 1,000,000 events?</summary>
+
+Per robot, lookups are `bisect`-based range queries — O(log n) to find the bounds, not O(n) to scan every event. The one-dict-per-robot split also means one very active robot's history never slows down a query about a different robot.
+</details>
+
+<details><summary>How would you add a new event type without editing lots of code?</summary>
+
+`VALID_KINDS` is the single place that knows the full set — `record()` checks against it, nothing else needs to. Adding a kind means adding one entry there, not hunting through every method for a hardcoded list.
+</details>
+
+<details><summary>What if <code>record()</code> needed to assign its own timestamp instead of trusting the caller? How would you keep that testable?</summary>
+
+Dependency injection: pass a clock (a zero-argument callable, such as `time.time`, or a fake one in tests) into the constructor instead of calling `time.time()` directly inside `record()`. Tests can then inject a fake clock that returns fixed values, instead of fighting real wall-clock time.
+</details>
+@@ starter
+"""Fleet monitor — no existing code this time: design it, then build it.
+
+An event has: timestamp (seconds, a float), robot_id (str), and kind — one of
+"start_task", "end_task", "heartbeat", "error". Events can arrive slightly out
+of order (e.g. buffered network messages). Reject unknown kinds.
+
+FleetMonitor needs:
+  record(event)                        -> store it
+  events_between(robot_id, start, end) -> that robot's events in [start, end], in time order
+  silent_robots(now, timeout)          -> ids of robots not heard from in over `timeout` seconds
+  busy_time(robot_id)                  -> total seconds between each start_task and its end_task
+"""
+from dataclasses import dataclass
+
+VALID_KINDS = {"start_task", "end_task", "heartbeat", "error"}
+
+
+@dataclass
+class Event:
+    timestamp: float
+    robot_id: str
+    kind: str
+
+
+class FleetMonitor:
+    def __init__(self):
+        # IMPLEMENT: pick your data structures — be ready to defend the choice
+        raise NotImplementedError
+
+    def record(self, event):
+        # IMPLEMENT: store the event; reject an unknown `kind`
+        raise NotImplementedError
+
+    def events_between(self, robot_id, start, end):
+        # IMPLEMENT: that robot's events in [start, end], in time order
+        raise NotImplementedError
+
+    def silent_robots(self, now, timeout):
+        # IMPLEMENT: ids of robots not heard from in over `timeout` seconds
+        raise NotImplementedError
+
+    def busy_time(self, robot_id):
+        # IMPLEMENT: total seconds between each start_task and its matching end_task
+        raise NotImplementedError
+@@ tests
+def test_record_rejects_unknown_kind():
+    m = FleetMonitor()
+    with raises(ValueError):
+        m.record(Event(0, "R1", "nonsense"))
+
+def test_record_accepts_every_valid_kind():
+    m = FleetMonitor()
+    for kind in ["start_task", "end_task", "heartbeat", "error"]:
+        m.record(Event(0, "R1", kind))
+
+def test_events_between_filters_by_time_and_robot():
+    m = FleetMonitor()
+    m.record(Event(5, "R1", "heartbeat"))
+    m.record(Event(15, "R1", "heartbeat"))
+    m.record(Event(25, "R1", "heartbeat"))
+    m.record(Event(10, "R2", "heartbeat"))
+    result = m.events_between("R1", 5, 20)
+    assert [e.timestamp for e in result] == [5, 15]
+
+def test_events_between_returns_in_time_order_even_if_recorded_out_of_order():
+    m = FleetMonitor()
+    m.record(Event(20, "R1", "heartbeat"))
+    m.record(Event(5, "R1", "heartbeat"))
+    m.record(Event(10, "R1", "heartbeat"))
+    result = m.events_between("R1", 0, 100)
+    assert [e.timestamp for e in result] == [5, 10, 20]
+
+def test_events_between_empty_for_unknown_robot():
+    m = FleetMonitor()
+    assert m.events_between("ghost", 0, 100) == []
+
+def test_silent_robots_flags_overdue_robots_only():
+    m = FleetMonitor()
+    m.record(Event(0, "R1", "heartbeat"))
+    m.record(Event(90, "R2", "heartbeat"))
+    assert m.silent_robots(now=100, timeout=30) == ["R1"]
+
+def test_silent_robots_ignores_robot_not_yet_overdue():
+    m = FleetMonitor()
+    m.record(Event(95, "R1", "heartbeat"))
+    assert m.silent_robots(now=100, timeout=30) == []
+
+def test_busy_time_sums_matched_start_end_pairs():
+    m = FleetMonitor()
+    m.record(Event(0, "R1", "start_task"))
+    m.record(Event(10, "R1", "end_task"))
+    m.record(Event(20, "R1", "start_task"))
+    m.record(Event(25, "R1", "end_task"))
+    assert m.busy_time("R1") == 15
+
+def test_busy_time_ignores_unmatched_start_task():
+    m = FleetMonitor()
+    m.record(Event(0, "R1", "start_task"))
+    m.record(Event(10, "R1", "end_task"))
+    m.record(Event(20, "R1", "start_task"))
+    assert m.busy_time("R1") == 10
+@@ solution
+import bisect
+from collections import defaultdict
+from dataclasses import dataclass
+
+VALID_KINDS = {"start_task", "end_task", "heartbeat", "error"}
+
+
+@dataclass(order=True)
+class Event:
+    timestamp: float
+    robot_id: str
+    kind: str
+
+
+class FleetMonitor:
+    def __init__(self):
+        self._events = defaultdict(list)     # robot_id -> events, kept sorted by timestamp
+        self._last_seen = {}                 # robot_id -> latest timestamp seen
+
+    def record(self, event):
+        if event.kind not in VALID_KINDS:
+            raise ValueError(f"unknown event kind: {event.kind}")
+        bisect.insort(self._events[event.robot_id], event)
+        self._last_seen[event.robot_id] = max(
+            self._last_seen.get(event.robot_id, event.timestamp), event.timestamp
+        )
+
+    def events_between(self, robot_id, start, end):
+        events = self._events.get(robot_id, [])
+        times = [e.timestamp for e in events]
+        lo = bisect.bisect_left(times, start)
+        hi = bisect.bisect_right(times, end)
+        return events[lo:hi]
+
+    def silent_robots(self, now, timeout):
+        return sorted(r for r, t in self._last_seen.items() if now - t > timeout)
+
+    def busy_time(self, robot_id):
+        total, started = 0.0, None
+        for e in self._events.get(robot_id, []):
+            if e.kind == "start_task" and started is None:
+                started = e.timestamp
+            elif e.kind == "end_task" and started is not None:
+                total += e.timestamp - started
+                started = None
+        return total
+@@ hint
+- What do you need to look up fast: by robot, by time range, or both?
+- `events_between` needs results in time order — is it fine to sort on every call, or would keeping things sorted as you insert work better?
+- What happens if a robot's events arrive out of order? Does your chosen structure handle that, or do you need to re-sort every time?
+- `silent_robots` needs "when was this robot last seen" — do you need to scan every event to answer that, or can you track it incrementally, the same way Mock 1's Scheduler tracks idle robots in a set instead of scanning every robot?
+- `busy_time`: what happens if a `start_task` never gets a matching `end_task`? Decide on a behaviour, and write a test for it.
+- Which module has a binary-search insert/lookup for already-sorted lists?
+@@ notes
+There's no "issues in priority order" this time — nothing is broken, because nothing exists yet. What matters here is the design, not a bug hunt.
+
+**Design choices to defend:** a `dict` of lists, one per robot, keeps every lookup scoped to a single robot's history instead of scanning every event ever recorded. Inserting with `bisect.insort` keeps each robot's list sorted as events arrive, even out of order, so `events_between` never needs to re-sort. A separate `_last_seen` dict means `silent_robots` doesn't need to scan every event either — it's updated once, incrementally, every time `record()` runs.
+
+**OOP/design:** an unmatched `start_task` being ignored by `busy_time` is a judgement call, not a bug — say so out loud, and ask whether that's the expected behaviour before assuming either way. That's the kind of thing real specs leave unsaid, on purpose, to see how you handle it.
+
+**Testing:** write the "boring" cases first (one event, two events already in order) before the edge cases (out-of-order arrival, an unmatched `start_task`, a robot that's never been heard from at all) — if the boring cases don't pass, the edge cases won't either.
+@@@
+title: Mock 6 · Warehouse robot task manager
 kind: mock
 time: 60 min
 timer: 60
@@ -1819,7 +2483,7 @@ if __name__ == "__main__":
 
 **Data structure:** an unbounded list is a slow memory leak waiting to happen in anything long-running — `deque(maxlen=...)` bounds it for free. The cell-reservation system is the same idea applied to *this tick's moves*: a `set` of claimed destinations (plus a symmetric swap check) is far cheaper than comparing every robot against every other robot, and it's recomputed fresh every tick rather than growing forever.
 
-**OOP/design:** `Robot.set_state()` + `ALLOWED_TRANSITIONS` is the State pattern — invalid transitions raise instead of silently corrupting the simulation. `make_robot()` is a Factory — robot "kinds" are configured in one place instead of scattered keyword arguments. `Grid.distance()` never touched `self`, so it's a `@staticmethod` — contrast with `Order.from_legacy_dict` (Mock 2) and `BatteryPolicy.get_instance` (both `@classmethod`, because they need to construct `cls`).
+**OOP/design:** `Robot.set_state()` + `ALLOWED_TRANSITIONS` is the State pattern — invalid transitions raise instead of silently corrupting the simulation. `make_robot()` is a Factory — robot "kinds" are configured in one place instead of scattered keyword arguments. `Grid.distance()` never touched `self`, so it's a `@staticmethod` — contrast with `Order.from_legacy_dict` (Mock 4) and `BatteryPolicy.get_instance` (both `@classmethod`, because they need to construct `cls`).
 
 **Pythonic/testing:** `of_kind`/`events_since` as generators mean a caller can stop early without the log ever materialising a full list. `BatteryPolicy.get_instance()` is real, working Singleton code — and its own test demonstrates exactly why `TaskManager` doesn't use it.
 @@@

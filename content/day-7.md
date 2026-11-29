@@ -1,4 +1,4 @@
-# Mock interview day
+make the assignment rule pluggable (nearest robot vs. highest battery).# Mock interview day
 
 Today is the real thing: five full 60-minute sessions, one per sitting, under interview conditions, easiest first. Most mocks give you an unfamiliar codebase: you read it, explain it, find and fix the bugs in priority order, test, and summarise. One (Fleet monitor) hands you a spec instead, and you design and build it from scratch. Press **Check** to run the hidden test suite, but only once you think you're done, the way you'd hand in work to an interviewer.
 
@@ -32,14 +32,15 @@ file: scheduler.py
 @@ prompt
 You're given a robot task scheduler, split across two files:
 
-- `models.py`: `Task` and `Robot`
+- `models.py`: `Task`, `Robot`, and `HeavyRobot` (1% battery per metre instead of 0.5%)
 - `scheduler.py`: gives each task, most urgent first, to the nearest idle robot that keeps at least 10% battery after the trip (each metre costs 0.5%)
 
 **Your tasks**
 
 1. Find, prioritize and fix the issues.
-2. Write tests for: priority order, low battery, no idle robots, completing a task.
-3. **Extension:** make the assignment rule pluggable (nearest robot vs. highest battery).
+2. Performance: `assign_all()` re-sorts every task on each call. Make it scale.
+3. Write tests for: priority order, low battery, no idle robots, completing a task.
+4. **Extension:** make the robot-selection rule configurable (e.g. nearest or highest battery).
 @@ followup
 <details><summary>What happens with 10,000 tasks and 500 robots? How would you speed it up?</summary>
 
@@ -54,6 +55,11 @@ Typos like `"asigned"` silently break the logic. Use an `Enum`.
 <details><summary>How would you make sure two robots never get the same task?</summary>
 
 Assign in one place and change the task's status in the same step. With threads, put a lock around `assign_all()`.
+</details>
+
+<details><summary>How would you create different robot types without <code>if kind == ...</code> everywhere?</summary>
+
+A Factory: one function, `make_robot(kind, id, position)`, that knows how each kind is configured. Callers ask for a kind and never build robots by hand, so adding a new type is a change in one place.
 </details>
 @@ starter
 from dataclasses import dataclass
@@ -75,6 +81,14 @@ class Robot:
     position: tuple
     battery: float         # percent, 0-100
     current_task: Task = None
+
+    def cost_per_metre(self):
+        return 0.5
+
+
+class HeavyRobot(Robot):
+    def cost_per_metre(self):
+        return 1.0
 
 
 # --- scheduler
@@ -194,6 +208,17 @@ def test_duplicate_task_id_is_rejected():
     s.add_task(Task("T1", 1, (0, 0), (1, 0)))
     with raises(ValueError):
         s.add_task(Task("T1", 5, (0, 0), (1, 0)))
+
+def test_heavy_robot_uses_its_own_battery_cost():
+    s = Scheduler([HeavyRobot("H1", (0, 0), 30)])
+    s.add_task(Task("T1", 1, (0, 0), (0, 15)))
+    assert s.assign_all() == [("H1", "T1")]
+    s.complete("H1")
+    assert s.robots["H1"].battery == 15
+    weak = Scheduler([HeavyRobot("H2", (0, 0), 20)])
+    weak.add_task(Task("T2", 1, (0, 0), (0, 15)))
+    assert weak.assign_all() == []
+
 @@ solution
 from dataclasses import dataclass
 from enum import Enum
@@ -222,11 +247,20 @@ class Robot:
     battery: float         # percent, 0-100
     current_task: Optional[Task] = None
 
+    def cost_per_metre(self):
+        return 0.5
+
+
+class HeavyRobot(Robot):
+    def cost_per_metre(self):
+        return 1.0
+
 
 # --- scheduler
+import heapq
+import itertools
 import math
 
-BATTERY_PER_METRE = 0.5
 MIN_BATTERY_AFTER_TRIP = 10
 
 
@@ -241,19 +275,21 @@ def highest_battery(candidates, task, cost):
 class Scheduler:
     def __init__(self, robots, tasks=None, choose=nearest_robot):
         self.robots = {r.id: r for r in robots}
-        self.tasks = []
+        self.tasks = {}                         # id -> Task
+        self._queue = []                        # heap of (-priority, order added, task)
+        self._order = itertools.count()         # tie-break: first added goes first
         self.choose = choose
         for task in tasks or []:
             self.add_task(task)
 
     def add_task(self, task):
-        if any(t.id == task.id for t in self.tasks):
+        if task.id in self.tasks:
             raise ValueError(f"duplicate task id {task.id}")
-        self.tasks.append(task)
+        self.tasks[task.id] = task
+        heapq.heappush(self._queue, (-task.priority, next(self._order), task))
 
     def pending(self):
-        return sorted((t for t in self.tasks if t.status == Status.PENDING),
-                      key=lambda t: t.priority, reverse=True)
+        return [t for _, _, t in sorted(self._queue) if t.status == Status.PENDING]
 
     def trip_cost(self, robot, task):
         to_pickup = math.dist(robot.position, task.pickup)
@@ -261,20 +297,27 @@ class Scheduler:
         return to_pickup + delivery
 
     def can_do(self, robot, task):
-        remaining = robot.battery - self.trip_cost(robot, task) * BATTERY_PER_METRE
+        remaining = robot.battery - self.trip_cost(robot, task) * robot.cost_per_metre()
         return remaining >= MIN_BATTERY_AFTER_TRIP
 
     def assign_all(self):
-        assigned = []
-        for task in self.pending():
+        assigned, waiting = [], []
+        while self._queue:
+            entry = heapq.heappop(self._queue)
+            task = entry[2]
+            if task.status != Status.PENDING:
+                continue
             candidates = [r for r in self.robots.values()
                           if r.current_task is None and self.can_do(r, task)]
             if not candidates:
+                waiting.append(entry)            # nobody can take it yet: keep it queued
                 continue
             best = self.choose(candidates, task, self.trip_cost)
             best.current_task = task
             task.status = Status.ASSIGNED
             assigned.append((best.id, task.id))
+        for entry in waiting:
+            heapq.heappush(self._queue, entry)
         return assigned
 
     def complete(self, robot_id):
@@ -282,30 +325,36 @@ class Scheduler:
         task = robot.current_task
         if task is None:
             raise ValueError(f"Robot {robot_id} has no task")
-        robot.battery -= self.trip_cost(robot, task) * BATTERY_PER_METRE
+        robot.battery -= self.trip_cost(robot, task) * robot.cost_per_metre()
         robot.position = task.dropoff
         task.status = Status.DONE
         robot.current_task = None
 @@ notes
 **Crashes**
+
 1. `pending()` returns `None`: `list.sort()` sorts in place and returns `None`, so `assign_all` crashes. Use `sorted(...)`.
 2. `complete()` crashes with `AttributeError` if the robot has no task. Raise a clear `ValueError` instead.
 
 **Wrong results**
+
 3. `complete()` never clears `robot.current_task`. The robot stays busy forever.
 4. `can_do()` uses `> 10`, but a robot may keep *exactly* 10%. Use `>=`.
+5. `0.5` is hardcoded in `can_do()` and `complete()`, so a `HeavyRobot` is charged like a normal one. Call `robot.cost_per_metre()` (polymorphism).
 
 **Latent bugs**
-5. `tasks=[]` is a mutable default, shared between schedulers.
-6. `current_task: Task = None` should be `Optional[Task] = None` (the type hint is wrong).
-7. Duplicate task ids are accepted.
+
+6. `tasks=[]` is a mutable default, shared between schedulers.
+7. `current_task: Task = None` should be `Optional[Task] = None` (the type hint is wrong).
+8. Duplicate task ids are accepted.
 
 **Design / clarity**
-8. Status strings → `Enum` (typos like `"asigned"` silently break logic).
-9. `trip_cost` is computed repeatedly in the inner loop. Compute once per robot.
-10. `if best:` → `if best is not None:` (clearer intent).
-11. Magic numbers `0.5` and `10` → named constants.
-12. Sorting all tasks on every call: fine for small numbers, use a heap for many tasks.
+
+9. Status strings → `Enum` (typos like `"asigned"` silently break logic).
+10. `trip_cost` is computed repeatedly in the inner loop. Compute once per robot.
+11. `if best:` → `if best is not None:` (clearer intent).
+12. Magic number `10` → a named constant.
+
+**Performance:** a heap of `(-priority, counter, task)` replaces re-sorting every call: O(log n) per task instead of O(n log n). The counter keeps ties in the order added, and stops Python ever comparing two `Task`s.
 
 **Extension:** pass the rule in (`choose=nearest_robot` or `choose=highest_battery`). That's the Strategy pattern.
 @@@
@@ -322,8 +371,9 @@ You're given a robot charging station, in one file:
 **Your tasks**
 
 1. Find, prioritize and fix the issues.
-2. Write tests for: queueing, a robot finishing, a robot leaving early.
-3. **Extension:** return the list of robots that finished charging from `tick()`.
+2. Performance: taking the next robot from the queue is O(n). Make it O(1).
+3. Write tests for: queueing, a robot finishing, a robot leaving early.
+4. **Extension:** add `subscribe(callback)`, called with a robot's id when it finishes.
 @@ followup
 <details><summary>Why is <code>list.pop(0)</code> a problem? What would you use?</summary>
 
@@ -443,10 +493,14 @@ def test_wait_time_unknown_robot_raises_clear_error():
     with raises(ValueError):
         station().wait_time("ghost")
 
-def test_extension_tick_returns_robots_that_finished():
+
+def test_extension_subscribers_hear_when_a_robot_finishes():
     s = station(rate=100)
+    finished = []
+    s.subscribe(finished.append)
     s.request("R1", battery=50)
-    assert s.tick(1) == ["R1"]
+    s.tick(1)
+    assert finished == ["R1"]
 @@ solution
 from collections import deque
 
@@ -459,6 +513,10 @@ class ChargingStation:
         self.charge_rate = charge_rate      # percent per minute
         self.charging = {}                  # robot_id -> battery
         self.queue = deque()
+        self._subscribers = []
+
+    def subscribe(self, callback):
+        self._subscribers.append(callback)
 
     def request(self, robot_id, battery):
         if not 0 <= battery <= 100:
@@ -477,9 +535,10 @@ class ChargingStation:
             if self.charging[robot_id] >= 100:
                 del self.charging[robot_id]
                 finished.append(robot_id)
-        for _ in finished:
+        for robot_id in finished:
             self._next_in_line()
-        return finished
+            for callback in self._subscribers:
+                callback(robot_id)
 
     def _next_in_line(self):
         if self.queue:
@@ -499,21 +558,27 @@ class ChargingStation:
         return ids.index(robot_id) * (100 / self.charge_rate)
 @@ notes
 **Crashes**
+
 1. `tick()` deletes from (and adds to) `self.charging` while iterating over it → `RuntimeError: dictionary changed size during iteration`. Iterate over `list(self.charging)`, or collect finished robots first, then remove them.
 2. `wait_time()` raises `ValueError` if the robot isn't in the queue.
 3. `charge_rate = 0` → `ZeroDivisionError` in `wait_time`. Validate in `__init__`.
 
 **Wrong results**
+
 4. `leave()` frees a charger but doesn't call `_next_in_line()`. The charger stays empty while robots wait.
 5. Battery can exceed 100. Cap it with `min(100, ...)`.
 6. The same robot can `request()` twice and appear in both places.
 7. `wait_time` ignores current battery levels and the number of chargers. It's a rough guess at best.
-8. Robots that finish charging just disappear. The caller is never told.
+8. Robots that finish charging just disappear. The caller is never told (see the extension).
 
 **Latent bugs / design**
-9. `queue` as a list: `pop(0)` is O(n). Use `collections.deque`.
-10. `leave()` deletes from the list while looping. Rebuild it instead: `self.queue = deque((r, b) for r, b in self.queue if r != robot_id)`.
-11. No validation of `battery` (negative, > 100).
+
+9. `leave()` deletes from the list while looping. Rebuild it instead: `self.queue = deque((r, b) for r, b in self.queue if r != robot_id)`.
+10. No validation of `battery` (negative, > 100).
+
+**Performance:** `queue` as a list: `pop(0)` is O(n). `collections.deque` with `popleft()` is O(1).
+
+**Extension:** `subscribe()` is the Observer pattern: the station calls every listener without knowing who they are.
 @@@
 title: Mock 3 · Path follower
 kind: mock
@@ -528,8 +593,9 @@ You're given a robot that follows a path, in one file:
 **Your tasks**
 
 1. Find, prioritize and fix the issues.
-2. Test: straight line, a target directly above (vertical), overshoot, calling `step` after done.
-3. **Extension:** add `eta()` returning the remaining time in seconds.
+2. Implement the `speed` property: reject values ≤ 0, also when changed later.
+3. Write tests for: straight line, target directly above, overshoot, `step()` after done.
+4. **Extension:** add `eta()`: the remaining time in seconds.
 @@ followup
 <details><summary>Why <code>atan2</code> instead of <code>atan</code>?</summary>
 
@@ -545,6 +611,11 @@ Rounding errors mean a computed float almost never equals a value exactly. Compa
 
 When a waypoint is reached, subtract that distance from the move and keep going toward the next waypoint in the same step.
 </details>
+
+<details><summary>How would you log every <code>step()</code> call without editing <code>step()</code>?</summary>
+
+A Decorator: a function that wraps `step`, logs the arguments and result, and calls the original. Apply it with `@log_calls` above the method. The movement logic stays untouched.
+</details>
 @@ starter
 import math
 
@@ -556,6 +627,15 @@ class PathFollower:
         self.tolerance = tolerance
         self.index = 0
         self.position = waypoints[0]
+
+    @property
+    def speed(self):
+        return self._speed
+
+    @speed.setter
+    def speed(self, value):
+        # IMPLEMENT: reject values of 0 or less
+        self._speed = value
 
     def heading(self):
         target = self.waypoints[self.index]
@@ -592,6 +672,12 @@ def test_empty_waypoints_raises_value_error():
 def test_non_positive_speed_raises_value_error():
     with raises(ValueError):
         PathFollower([(0, 0), (1, 0)], speed=0)
+
+def test_speed_cannot_be_set_to_zero_later():
+    f = PathFollower([(0, 0), (1, 0)], speed=1)
+    with raises(ValueError):
+        f.speed = 0
+    assert f.speed == 1
 
 def test_heading_straight_line():
     assert PathFollower([(0, 0), (10, 0)], speed=1).heading() == 0
@@ -648,13 +734,21 @@ class PathFollower:
     def __init__(self, waypoints, speed, tolerance=0.01):
         if not waypoints:
             raise ValueError("waypoints must not be empty")
-        if speed <= 0:
-            raise ValueError("speed must be positive")
         self.waypoints = waypoints
-        self.speed = speed               # m/s
+        self.speed = speed               # m/s, checked by the setter
         self.tolerance = tolerance
         self.index = 1                   # waypoints[0] is where we start
         self.position = waypoints[0]
+
+    @property
+    def speed(self):
+        return self._speed
+
+    @speed.setter
+    def speed(self, value):
+        if value <= 0:
+            raise ValueError("speed must be positive")
+        self._speed = value
 
     def heading(self):
         if self.done():
@@ -695,11 +789,13 @@ class PathFollower:
         return self.index == len(self.waypoints)
 @@ notes
 **Crashes**
+
 1. `heading()`: `dy / dx` → `ZeroDivisionError` when the target is straight up or down.
 2. `step()` and `heading()` after the path is done → `IndexError`.
 3. Empty `waypoints` → `IndexError` in `__init__`. Validate.
 
 **Wrong results**
+
 4. `heading()`: `atan` only returns -90° to 90°, so it's wrong for targets to the left. Use `math.atan2(dy, dx)`.
 5. `step()`: `dist == self.tolerance` is float equality; the robot almost never matches exactly. Use `dist <= self.tolerance`.
 6. `step()`: no clamping. If `move > dist`, `ratio > 1` and the robot overshoots the waypoint.
@@ -707,9 +803,11 @@ class PathFollower:
 8. `index` starts at 0, the waypoint the robot is already on, so the first `step()` is wasted and `heading()` points nowhere. Start at 1.
 
 **Design**
+
 9. `tolerance=0` is a bad default for floats. Use a small value like `0.01`.
 10. Leftover movement after reaching a waypoint is lost. Optionally carry it into the next segment.
-11. Validate `speed > 0`.
+
+**Implement:** `speed` as a `@property` with a validating setter (encapsulation). `__init__` goes through the setter too, so a bad speed can never get in.
 @@@
 title: Mock 4 · Inventory and order picking
 kind: mock
@@ -725,8 +823,9 @@ You're given a warehouse inventory system, split across two files:
 **Your tasks**
 
 1. Find, prioritize and fix the issues.
-2. Test: restocking, cancelling an order, two SKUs on the same shelf, ordering an unknown SKU.
-3. **Extension:** make `pick_list` return shelves **with** the items and quantities to pick at each.
+2. Implement `Inventory.transaction()`: restore the stock if the block raises.
+3. Write tests for: restocking, cancelling, two SKUs on one shelf, an unknown SKU.
+4. **Extension:** make `pick_list` return `{shelf: [(sku, qty), ...]}`.
 @@ followup
 <details><summary>Why is storing the caller's <code>items</code> dict directly risky?</summary>
 
@@ -742,8 +841,16 @@ The order and the caller share one dict. If the caller changes it later, the ord
 
 Both can pass the stock check before either removes anything. Make check-and-remove atomic with a lock or a single conditional database update.
 </details>
+
+<details><summary>A legacy system sends orders as <code>{"line_items": [{"sku": ..., "qty": ...}]}</code>. How do you support it?</summary>
+
+An Adapter: a small function that converts the legacy shape into the `{sku: qty}` dict `create_order()` already accepts. Nothing else needs to know the legacy format exists.
+</details>
 @@ starter
 # --- inventory
+from contextlib import contextmanager
+
+
 class Inventory:
     def __init__(self):
         self.stock = {}          # sku -> quantity
@@ -755,6 +862,11 @@ class Inventory:
 
     def remove(self, sku, qty):
         self.stock[sku] -= qty
+
+    @contextmanager
+    def transaction(self):
+        # IMPLEMENT: restore the stock if the with-block raises
+        yield
 
 
 # --- orders
@@ -855,6 +967,22 @@ def test_two_skus_on_the_same_shelf_both_get_picked():
     picks = p.pick_list(oid)
     assert sorted(picks) == ["S1", "S2"]
 
+def test_transaction_keeps_changes_when_nothing_fails():
+    inv, _ = setup()
+    with inv.transaction():
+        inv.remove("a", 3)
+    assert inv.stock["a"] == 7
+
+def test_transaction_restores_stock_when_the_block_raises():
+    inv, _ = setup()
+    try:
+        with inv.transaction():
+            inv.remove("a", 3)
+            raise RuntimeError("boom")
+    except RuntimeError as e:
+        assert str(e) == "boom"
+    assert inv.stock["a"] == 10
+
 def test_extension_pick_list_has_items_and_quantities_per_shelf():
     inv, p = setup()
     inv.add("b", 5, "S2")
@@ -863,6 +991,9 @@ def test_extension_pick_list_has_items_and_quantities_per_shelf():
     assert p.pick_list(oid) == {"S1": [("a", 2), ("c", 3)], "S2": [("b", 1)]}
 @@ solution
 # --- inventory
+from contextlib import contextmanager
+
+
 class InsufficientStock(Exception):
     pass
 
@@ -885,6 +1016,15 @@ class Inventory:
             raise InsufficientStock(sku)
         self.stock[sku] -= qty
 
+    @contextmanager
+    def transaction(self):
+        snapshot = dict(self.stock)
+        try:
+            yield
+        except Exception:
+            self.stock = snapshot
+            raise
+
 
 # --- orders
 from collections import defaultdict
@@ -902,10 +1042,11 @@ class OrderPicker:
                 raise ValueError("qty must be positive")
             if self.inventory.stock.get(sku, 0) < qty:
                 raise InsufficientStock(sku)
+        with self.inventory.transaction():
+            for sku, qty in items.items():
+                self.inventory.remove(sku, qty)
         self.next_id += 1
         self.orders[self.next_id] = dict(items)
-        for sku, qty in items.items():
-            self.inventory.remove(sku, qty)
         return self.next_id
 
     def pick_list(self, order_id):
@@ -924,46 +1065,50 @@ class OrderPicker:
         return [sku for sku, qty in self.inventory.stock.items() if qty < threshold]
 @@ notes
 **Wrong results (most serious here)**
+
 1. `Inventory.add()` overwrites stock instead of adding. Restocking 5 units resets stock to 5.
 2. `cancel()` uses `add()`, so it overwrites stock with the order quantity. Stock is lost on every cancel.
 3. `pick_list()`: `shelves[shelf] = sku` overwrites when two SKUs share a shelf. Items get lost from the list.
 
 **Crashes**
+
 4. `create_order()` → `KeyError` for an unknown SKU.
 5. `cancel()` → `KeyError` for an unknown order id.
 
 **Latent bugs**
+
 6. `remove()` can make stock negative. Add a check.
 7. `self.orders[...] = items` stores the caller's dict. If they change it later, the order changes. Store `dict(items)`.
 8. No validation for `qty <= 0`.
 
 **Design**
+
 9. Returning `None` on failure hides the reason. Raise a specific exception (e.g. `InsufficientStock`).
 10. Separate `add_sku(sku, shelf)` from `restock(sku, qty)` so their meaning is clear.
 11. `sorted(shelves)` is alphabetical, not the shortest route. Fine as a first version; mention it.
+
+**Implement:** `transaction()` snapshots `stock`, yields, and restores the snapshot if the block raises. `create_order()` wraps its removals in it, so an order is all-or-nothing.
 @@@
 title: Mock 5 · Fleet monitor (build from scratch)
 kind: mock
 time: 60 min
 timer: 60
-file: fleet_monitor.py
+file: monitor.py
 @@ prompt
-You're asked to build a fleet monitor from scratch, in one file:
+You're asked to build a fleet monitor, split across two files:
 
-- `fleet_monitor.py`: a `FleetMonitor` that records robot events and answers questions about them
-
-An event has a `timestamp` (seconds), a `robot_id` and a `kind` (`start_task`, `end_task`, `heartbeat`, `error`).
-
-- `record(event)`: store it. Events can arrive slightly out of order. Reject unknown kinds.
-- `events_between(robot_id, start, end)`: events in that time range, in time order.
-- `silent_robots(now, timeout)`: robots not heard from for more than `timeout` seconds.
-- `busy_time(robot_id)`: total time between each `start_task` and its matching `end_task`.
+- `events.py`: the `Event` data (`timestamp`, `robot_id`, `kind`) and the valid kinds. Already finished.
+- `monitor.py`: an empty `FleetMonitor` for you to build:
+  - `record(event)`: store it. Events can arrive out of order; reject unknown kinds.
+  - `events_between(robot_id, start, end)`: that robot's events in the range, in time order
+  - `silent_robots(now, timeout)`: robots not heard from for more than `timeout` seconds
+  - `busy_time(robot_id)`: total time from each `start_task` to its matching `end_task`
 
 **Your tasks**
 
-1. Design the classes first. Explain your data structure choices out loud (5 min).
+1. Design first. Explain your data structure choices out loud (5 min).
 2. Implement it (30 min).
-3. Write tests, including out-of-order events and a `start_task` with no `end_task` (15 min).
+3. Write tests for: out-of-order events, a task that never ends (15 min).
 @@ followup
 <details><summary>Why did you pick that data structure for events?</summary>
 
@@ -979,15 +1124,40 @@ A dict of lists per robot: queries are always per robot, so lookup is O(1). `bis
 
 Keep the valid kinds in one place (a set or an `Enum`). Adding a kind is then a one-line change.
 </details>
+
+<details><summary>How would you test <code>silent_robots</code> if it read the real clock instead of taking <code>now</code>?</summary>
+
+Dependency injection: pass a clock function into the constructor (`clock=time.time` by default). Tests pass a fake clock that returns fixed values, so results never depend on when the test runs.
+</details>
 @@ starter
-# Build it here. Suggested shape:
-#
-#   Event(timestamp, robot_id, kind)
-#   FleetMonitor()
-#       .record(event)
-#       .events_between(robot_id, start, end)
-#       .silent_robots(now, timeout)
-#       .busy_time(robot_id)
+from dataclasses import dataclass
+
+# --- events
+VALID_KINDS = {"start_task", "end_task", "heartbeat", "error"}
+
+
+@dataclass(frozen=True, order=True)
+class Event:
+    timestamp: float     # seconds
+    robot_id: str
+    kind: str            # one of VALID_KINDS
+
+# --- monitor
+class FleetMonitor:
+    def __init__(self):
+        ...
+
+    def record(self, event):
+        ...
+
+    def events_between(self, robot_id, start, end):
+        ...
+
+    def silent_robots(self, now, timeout):
+        ...
+
+    def busy_time(self, robot_id):
+        ...
 @@ tests
 def test_record_rejects_unknown_kind():
     with raises(ValueError):
@@ -1033,45 +1203,46 @@ def test_busy_time_ignores_a_start_with_no_end():
         m.record(Event(t, "R1", kind))
     assert m.busy_time("R1") == 10
 @@ solution
-from __future__ import annotations
-
-import bisect
-from collections import defaultdict
 from dataclasses import dataclass
 
+# --- events
 VALID_KINDS = {"start_task", "end_task", "heartbeat", "error"}
 
 
 @dataclass(frozen=True, order=True)
 class Event:
-    timestamp: float
+    timestamp: float     # seconds
     robot_id: str
-    kind: str
+    kind: str            # one of VALID_KINDS
+
+# --- monitor
+import bisect
+from collections import defaultdict
 
 
 class FleetMonitor:
-    def __init__(self) -> None:
-        self._events: dict[str, list[Event]] = defaultdict(list)
-        self._last_seen: dict[str, float] = {}
+    def __init__(self):
+        self._events = defaultdict(list)     # robot_id -> events, kept sorted by time
+        self._last_seen = {}                 # robot_id -> latest timestamp
 
-    def record(self, event: Event) -> None:
+    def record(self, event):
         if event.kind not in VALID_KINDS:
             raise ValueError(f"Unknown event kind: {event.kind}")
         bisect.insort(self._events[event.robot_id], event)   # stays sorted
         previous = self._last_seen.get(event.robot_id, event.timestamp)
         self._last_seen[event.robot_id] = max(previous, event.timestamp)
 
-    def events_between(self, robot_id: str, start: float, end: float) -> list[Event]:
+    def events_between(self, robot_id, start, end):
         events = self._events.get(robot_id, [])
         times = [e.timestamp for e in events]
         lo = bisect.bisect_left(times, start)
         hi = bisect.bisect_right(times, end)
         return events[lo:hi]
 
-    def silent_robots(self, now: float, timeout: float) -> list[str]:
+    def silent_robots(self, now, timeout):
         return sorted(r for r, t in self._last_seen.items() if now - t > timeout)
 
-    def busy_time(self, robot_id: str) -> float:
+    def busy_time(self, robot_id):
         total, started = 0.0, None
         for e in self._events.get(robot_id, []):
             if e.kind == "start_task" and started is None:
@@ -1081,16 +1252,18 @@ class FleetMonitor:
                 started = None
         return total
 @@ notes
-**Choices to defend**
-- Dict of lists per robot: queries are always per robot, so lookup is O(1).
-- `bisect.insort`: keeps each list sorted even if events arrive late.
-- `bisect_left` / `bisect_right`: range query in O(log n) instead of scanning everything.
-- `_last_seen` dict: `silent_robots` doesn't need to scan all events.
-- `frozen=True`: events can't be changed after recording.
+**Why this design works**
 
-Unmatched `start_task` is ignored in `busy_time`. Say this out loud and ask if that's the expected behaviour.
+- **One list of events per robot** (a dict: robot id → list of events). Every question is about one robot, so you jump straight to its events instead of searching through everyone's.
+- **Keep each list sorted as you add** (`bisect.insort`). Events can arrive late; inserting each one in the right place keeps the list in time order, so you never have to sort again.
+- **Find a time range with binary search** (`bisect_left` / `bisect_right`). Instead of checking every event, jump straight to where `start` and `end` would sit and slice between them: O(log n) instead of O(n).
+- **Remember each robot's latest time separately** (the `_last_seen` dict). `silent_robots` only needs "when did I last hear from each robot", so it reads that dict instead of every event.
+- **Make events read-only** (`frozen=True`). Once recorded, nothing can change an event by accident.
 
-**Improvements to mention**
-- `events_between` rebuilds `times` on every call. Store a parallel list of timestamps.
-- Use an `Enum` for event kinds.
+**Say this out loud:** if a robot starts a task but never finishes it, `busy_time` ignores that unfinished task. The spec doesn't say what to do, so tell the interviewer your choice and ask if it's what they expect.
+
+**Could be better (mention if asked)**
+
+- `events_between` builds a list of every timestamp on each call, which is O(n). Keeping a second list of just the timestamps alongside the events avoids that.
+- Event kinds are plain strings, so a typo like `"heartbaet"` is only caught at runtime. An `Enum` makes them fixed.
 ```

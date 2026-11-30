@@ -1,73 +1,61 @@
 # Object-oriented programming
 
-Most practical interviews (take-homes, pairing, code review) are built from a handful of classes. You don't need deep OOP theory. You need to write clean classes quickly, know when to inherit and when to compose, and avoid the classic traps.
+Most interview code is a handful of small classes. Learn to write them cleanly, and when to inherit or compose.
 
 ## Overview
 
-| Concept | One-line meaning | What interviewers check |
+| Concept | Use for | Syntax |
 |---|---|---|
-| Class / instance / `self` | Blueprint vs object, `self` is "this object" | You can model a domain in 2 minutes |
-| Instance vs class attributes | Per-object vs shared by all objects | The shared-list bug |
-| `@property` | Computed or read-only attribute | Encapsulation, validation |
-| `@classmethod` / `@staticmethod` | Alternative constructors / helper functions | Knowing which to use |
-| Inheritance + `super()` | "is-a" reuse | Calling the parent `__init__` |
-| ABCs | Enforce an interface | `@abstractmethod` |
-| Polymorphism / duck typing | Same call, different behaviour | Removing `if type == ...` chains |
-| Composition | "has-a" reuse | Preferring it over deep inheritance |
-| Dunder methods | `__repr__`, `__eq__`, `__lt__`, `__len__` | Making objects print, compare, sort |
+| Class | Bundling data and behaviour | `class`, `__init__`, `self` |
+| Encapsulation | Protecting an object's data | `_name`, `@property` |
+| Inheritance | Reusing a parent ("is-a") | `class Drone(Robot)`, `super()` |
+| Abstraction | Requiring methods in subclasses | `ABC`, `@abstractmethod` |
+| Polymorphism | Same call, different behaviour | Same method name on each class |
+| Composition | Reusing parts ("has-a") | `self.battery = Battery()` |
+| Dunder methods | Printing, comparing, sorting | `__repr__`, `__eq__`, `__lt__` |
+| Classmethod | Alternative constructors | `@classmethod`, `cls` |
 
-**Skip for now:** metaclasses, `__slots__`, multiple inheritance and MRO details, descriptors.
+**Not needed:** metaclasses, `__slots__`, multiple inheritance and descriptors.
 
-## Classes and objects
+## Core concepts
 
-### Class, instance and self
+### Class: a blueprint for objects
 
-A **class** is a blueprint; an **instance** is one object built from it. `__init__` sets up a new instance, and `self` is the instance the method was called on.
+A class describes what an object stores and does. Each object made from it has its own data.
+
+#### Using a class
 
 ```python
 class Robot:
-    def __init__(self, robot_id, position=(0, 0)):
-        self.id = robot_id            # instance attribute
-        self.position = position
+    def __init__(self, robot_id):
+        self.id = robot_id
+        self.position = (0, 0)
 
     def move_to(self, position):
         self.position = position
 
 r1 = Robot("R1")
-r2 = Robot("R2", (5, 5))
+r2 = Robot("R2")
 r1.move_to((2, 3))
-print(r1.id, r1.position)   # R1 (2, 3)
-print(r2.id, r2.position)   # R2 (5, 5)
+
+print(r1.position)   # (2, 3)
+print(r2.position)   # (0, 0)
 ```
 
-### Instance vs class attributes
+`__init__` sets up each new object, and `self` is the object the method was called on.
 
-Attributes set on `self` belong to one object. Attributes defined in the class body are **shared by every instance**. That's fine for constants and a classic bug for mutable values.
+---
+
+### Encapsulation: protect the data
+
+An object guards its own data, so it can't end up in an invalid state.
+
+#### Using `@property`
 
 ```python
 class Robot:
-    MAX_SPEED = 2.0         # fine: shared constant
-    log = []                # bug: one list shared by all robots
-
-    def __init__(self, robot_id):
-        self.id = robot_id
-        self.history = []   # correct: each robot has its own list
-
-a, b = Robot("A"), Robot("B")
-a.log.append("A started")
-a.history.append("A started")
-print(b.log)        # ['A started'], b sees a's event!
-print(b.history)    # []
-```
-
-### @property and encapsulation
-
-Encapsulation means an object protects its own rules. A leading underscore (`_battery`) says "internal, don't touch". `@property` exposes a value like an attribute, and a setter can validate changes.
-
-```python
-class Robot:
-    def __init__(self, battery=100):
-        self._battery = battery
+    def __init__(self):
+        self._battery = 100
 
     @property
     def battery(self):
@@ -76,81 +64,65 @@ class Robot:
     @battery.setter
     def battery(self, value):
         if not 0 <= value <= 100:
-            raise ValueError("battery must be between 0 and 100")
+            raise ValueError("battery must be 0-100")
         self._battery = value
 
-    @property
-    def needs_charge(self):         # computed, read-only
-        return self._battery < 20
-
 r = Robot()
-r.battery = 15
-print(r.battery, r.needs_charge)    # 15 True
-try:
-    r.battery = 150
-except ValueError as e:
-    print("ValueError:", e)
+r.battery = 50
+print(r.battery)   # 50
+r.battery = 150    # ValueError: battery must be 0-100
 ```
 
-### classmethod and staticmethod
+The underscore in `_battery` means "internal". The setter checks every change.
 
-- A `@classmethod` receives the class (`cls`). Use it for **alternative constructors** like `from_dict` or `from_string`.
-- A `@staticmethod` receives nothing special. It's a plain helper that lives in the class for organisation.
+---
 
-```python
-import math
+### Inheritance: reuse a parent
 
-class Robot:
-    def __init__(self, robot_id, position):
-        self.id = robot_id
-        self.position = position
+A child class gets everything from its parent, and can add or change behaviour.
 
-    @classmethod
-    def from_string(cls, text):          # "R1@3,4"
-        robot_id, coords = text.split("@")
-        x, y = map(float, coords.split(","))
-        return cls(robot_id, (x, y))
-
-    @staticmethod
-    def distance(a, b):
-        return math.dist(a, b)
-
-r = Robot.from_string("R1@3,4")
-print(r.id, r.position)                      # R1 (3.0, 4.0)
-print(Robot.distance((0, 0), r.position))    # 5.0
-```
-
-## Inheritance and polymorphism
-
-### Inheritance and super()
-
-A child class reuses and extends its parent. If the child defines `__init__`, it **must call `super().__init__(...)`**, or the parent's attributes are never set.
+#### Using a subclass
 
 ```python
 class Robot:
-    def __init__(self, robot_id, speed):
+    def __init__(self, robot_id):
         self.id = robot_id
-        self.speed = speed
 
-    def travel_time(self, distance):
-        return distance / self.speed
+    def start(self):
+        return f"{self.id} started"
 
 class Drone(Robot):
-    def __init__(self, robot_id, speed, altitude):
-        super().__init__(robot_id, speed)    # don't forget this
-        self.altitude = altitude
+    pass
 
-    def travel_time(self, distance):         # override
-        return super().travel_time(distance) * 0.8
-
-d = Drone("D1", 5.0, altitude=30)
-print(d.id, d.altitude, d.travel_time(100))   # D1 30 16.0
-print(isinstance(d, Robot))                   # True
+d = Drone("D1")
+print(d.start())   # D1 started
 ```
 
-### Abstract base classes
+#### Calling `super().__init__()`
 
-An abstract base class (ABC) defines an interface that subclasses **must** implement. You can't instantiate a class that still has abstract methods.
+```python
+class Robot:
+    def __init__(self, robot_id):
+        self.id = robot_id
+
+class Drone(Robot):
+    def __init__(self, robot_id, altitude):
+        super().__init__(robot_id)
+        self.altitude = altitude
+
+d = Drone("D1", 30)
+print(d.id, d.altitude)   # D1 30
+```
+
+If a child defines its own `__init__`, it must call `super().__init__()`, or the parent's attributes are never set.
+
+---
+
+### Abstraction: require methods
+
+A base class can require every subclass to implement certain methods.
+
+#### Using `ABC`
 
 ```python
 from abc import ABC, abstractmethod
@@ -164,16 +136,19 @@ class Forklift(Robot):
     def speed(self):
         return 1.5
 
-print(Forklift().speed())
-try:
-    Robot()
-except TypeError as e:
-    print("TypeError:", e)
+print(Forklift().speed())   # 1.5
+Robot()                     # TypeError: Can't instantiate abstract class Robot
 ```
 
-### Polymorphism and duck typing
+You can't create a `Robot` directly, and a subclass that skips `speed()` fails the same way.
 
-Polymorphism: different classes respond to the **same method call** in their own way. In Python you don't even need a shared parent. If it has `.speed()`, it works ("duck typing"). This is what lets you delete `if robot_type == "drone": ... elif ...` chains.
+---
+
+### Polymorphism: same call, different behaviour
+
+Different classes answer the same method call in their own way.
+
+#### Using duck typing
 
 ```python
 class Forklift:
@@ -185,30 +160,34 @@ class Drone:
         return 5.0
 
 def travel_time(robot, distance):
-    return distance / robot.speed()     # no type checks needed
+    return distance / robot.speed()
 
-for robot in [Forklift(), Drone()]:
-    print(type(robot).__name__, travel_time(robot, 30))
+print(travel_time(Forklift(), 30))   # 20.0
+print(travel_time(Drone(), 30))      # 6.0
 ```
 
-### Composition over inheritance
+`travel_time()` works with any object that has `speed()`, with no `if robot_type == ...` checks.
 
-Inheritance means "is-a" (a `Drone` **is a** `Robot`). Composition means "has-a" (a `Robot` **has a** `Battery`). Prefer composition when you're just reusing behaviour. It's flatter, easier to test, and parts can be swapped.
+---
+
+### Composition: has-a instead of is-a
+
+Build an object from smaller parts instead of inheriting. A robot **has a** battery; it isn't one.
+
+#### Using a component
 
 ```python
 class Battery:
-    def __init__(self, level=100.0):
-        self.level = level
+    def __init__(self):
+        self.level = 100
 
     def drain(self, amount):
-        if amount > self.level:
-            raise ValueError("not enough charge")
         self.level -= amount
 
 class Robot:
-    def __init__(self, robot_id, battery=None):
+    def __init__(self, robot_id):
         self.id = robot_id
-        self.battery = battery or Battery()   # has-a, and injectable for tests
+        self.battery = Battery()
 
     def drive(self, meters):
         self.battery.drain(meters * 0.5)
@@ -218,18 +197,15 @@ r.drive(40)
 print(r.battery.level)   # 80.0
 ```
 
-## Dunder methods
+Prefer composition when you only want to reuse behaviour. Parts are easy to swap and test.
 
-### Make objects print, compare and sort
+---
 
-"Dunder" (double underscore) methods hook your class into Python syntax. The four you'll use most:
+### Dunder methods: print, compare, sort
 
-| Method | Enables |
-|---|---|
-| `__repr__` | Readable `print(obj)` and debugger output |
-| `__eq__` (+ `__hash__`) | `a == b`, and use in sets / as dict keys |
-| `__lt__` | `sorted(objs)`, `min`, `max` |
-| `__len__`, `__iter__`, `__contains__` | `len(x)`, `for item in x`, `item in x` |
+Special "double underscore" methods hook your class into Python's built-in syntax.
+
+#### Using `__repr__`, `__eq__`, `__lt__`
 
 ```python
 class Task:
@@ -241,36 +217,41 @@ class Task:
         return f"Task({self.id!r}, {self.priority})"
 
     def __eq__(self, other):
-        if not isinstance(other, Task):
-            return NotImplemented          # let Python handle other types
         return self.id == other.id
-
-    def __hash__(self):                    # defining __eq__ removes the default hash
-        return hash(self.id)
 
     def __lt__(self, other):
         return self.priority < other.priority
 
-tasks = [Task("T1", 5), Task("T2", 1), Task("T3", 9)]
-print(sorted(tasks))                    # uses __lt__
-print(Task("T1", 0) == Task("T1", 99))  # True, same id
-print(len({Task("T1", 1), Task("T1", 2)}))   # 1, hashed by id
-print(Task("T1", 1) == "T1")            # False, no crash
+tasks = [Task("T1", 5), Task("T2", 1)]
+print(sorted(tasks))                    # [Task('T2', 1), Task('T1', 5)]
+print(Task("T1", 5) == Task("T1", 9))   # True
 ```
 
-`@dataclass` can generate most of this for you: `@dataclass(order=True)` adds comparisons and `@dataclass(frozen=True)` makes instances immutable and hashable.
+`__repr__` controls printing, `__eq__` controls `==`, and `__lt__` lets `sorted()`, `min()` and `max()` compare objects.
+
+---
+
+### Classmethod: alternative constructors
+
+A classmethod builds an object from a different input, like a dict or a string.
+
+#### Using `@classmethod`
 
 ```python
-from dataclasses import dataclass
+class Robot:
+    def __init__(self, robot_id, battery):
+        self.id = robot_id
+        self.battery = battery
 
-@dataclass(frozen=True, order=True)
-class Point:
-    x: float
-    y: float
+    @classmethod
+    def from_dict(cls, data):
+        return cls(data["id"], data["battery"])
 
-print(sorted([Point(2, 1), Point(1, 5)]))
-print({Point(0, 0), Point(0, 0)})        # hashable, so duplicates collapse
+r = Robot.from_dict({"id": "R1", "battery": 80})
+print(r.id, r.battery)   # R1 80
 ```
+
+`cls` is the class itself, so `cls(...)` calls the normal `__init__`.
 
 ## Exercises
 
@@ -342,7 +323,8 @@ print(b.tasks)
 > Python has no true privacy. `@property` is about a clean interface and validation.
 ```
 
-```exercise
+```drill
+@@ title Code exercises
 title: Bank account with validation
 kind: build
 time: 12 min
@@ -443,9 +425,7 @@ acc.withdraw(30)
 print(acc.balance, acc.history)
 @@ hint
 Store the real value in `self._balance` and expose it with `@property def balance(self)` and **no setter**. Assigning to a property without a setter raises `AttributeError`.
-```
-
-```exercise
+@@@
 title: Shapes with an abstract base class
 kind: build
 time: 12 min
@@ -530,9 +510,7 @@ def total_area(shapes):
 
 
 print(total_area([Rectangle(2, 3), Circle(1)]))
-```
-
-```exercise
+@@@
 title: Vector with dunder methods
 kind: build
 time: 12 min
@@ -619,9 +597,7 @@ w = Vector(3, 4)
 print(v + w, v * 3, abs(w))
 @@ hint
 Return `NotImplemented` from `__eq__` for non-vectors, and hash the same tuple you compare: `hash((self.x, self.y))`.
-```
-
-```exercise
+@@@
 title: Alternative constructor with classmethod
 kind: build
 time: 8 min
@@ -679,9 +655,7 @@ class Drone(Robot):
 
 r = Robot.from_string("R1@3,4")
 print(r.id, r.position)
-```
-
-```exercise
+@@@
 title: Fix the robot fleet
 kind: fix
 time: 15 min
@@ -824,11 +798,3 @@ print(fleet.fastest().id)
 @@ notes
 The five bugs: class-level `log`, missing `super().__init__`, mutable default `robots=[]`, `sorted(...)[0]` picks the **slowest** (and crashes on empty), and `__eq__` without `NotImplemented`/`__hash__`.
 ```
-
-## Recap
-
-- Mutable state goes in `__init__` on `self`, never in the class body or a default argument.
-- A child `__init__` must call `super().__init__(...)`.
-- `@property` for read-only or validated attributes; `@classmethod` for alternative constructors.
-- Prefer polymorphism over `if type == ...`, and composition over deep inheritance.
-- `__eq__` should return `NotImplemented` for foreign types and come with a matching `__hash__`.

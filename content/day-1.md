@@ -440,173 +440,13 @@ print(len(groups))
 
 ```drill
 @@ title Code exercises
-title: Top scores
-kind: build
-time: 5 min
-@@ prompt
-Return the `n` highest scores, highest first, **without changing** the original list.
-@@ starter
-def top_scores(scores, n):
-    pass
-
-
-scores = [40, 90, 70, 100]
-print(top_scores(scores, 2))   # [100, 90]
-print(scores)                  # [40, 90, 70, 100]
-@@ tests
-def test_highest_first():
-    assert top_scores([40, 90, 70, 100], 2) == [100, 90]
-
-def test_original_list_unchanged():
-    scores = [40, 90, 70, 100]
-    top_scores(scores, 2)
-    assert scores == [40, 90, 70, 100]
-
-def test_n_larger_than_list():
-    assert top_scores([1, 3], 5) == [3, 1]
-
-def test_empty():
-    assert top_scores([], 3) == []
-@@ solution
-def top_scores(scores, n):
-    return sorted(scores, reverse=True)[:n]
-
-
-scores = [40, 90, 70, 100]
-print(top_scores(scores, 2))
-print(scores)
-@@ hint
-`sorted(..., reverse=True)` gives a new list, highest first. Then slice the first `n`.
-@@@
-title: First repeated item
-kind: build
-time: 5 min
-@@ prompt
-Return the first item that appears for the **second time** while scanning left to right, or `None` if all items are unique. For `[3, 1, 4, 1, 3]` the answer is `1`, because the second `1` (index 3) comes before the second `3` (index 4).
-@@ starter
-def first_repeat(items):
-    pass
-
-
-print(first_repeat([3, 1, 4, 1, 3]))   # 1
-@@ tests
-def test_example():
-    assert first_repeat([3, 1, 4, 1, 3]) == 1
-
-def test_no_repeats():
-    assert first_repeat([1, 2, 3]) is None
-
-def test_strings():
-    assert first_repeat(["R1", "R2", "R2", "R1"]) == "R2"
-
-def test_empty():
-    assert first_repeat([]) is None
-
-def test_falsy_items_still_count():
-    assert first_repeat([0, 0]) == 0
-@@ solution
-def first_repeat(items):
-    seen = set()
-    for item in items:
-        if item in seen:
-            return item
-        seen.add(item)
-    return None
-
-
-print(first_repeat([3, 1, 4, 1, 3]))
-@@@
-title: Two sum
-kind: build
-time: 10 min
-@@ prompt
-Return the indices `(i, j)` with `i < j` of the two numbers in `nums` that add up to `target`. Return `None` if no pair exists.
-
-Aim for **O(n)** with a dictionary that maps value → index. This is one of the most-asked warm-up questions.
-@@ starter
-def two_sum(nums, target):
-    # TODO: use a dict that remembers {value: index} for numbers you've seen
-    pass
-
-
-print(two_sum([2, 7, 11, 15], 9))   # (0, 1)
-@@ tests
-def test_basic():
-    assert two_sum([2, 7, 11, 15], 9) == (0, 1)
-
-def test_pair_later_in_list():
-    assert two_sum([3, 2, 4], 6) == (1, 2)
-
-def test_duplicate_values():
-    assert two_sum([3, 3], 6) == (0, 1)
-
-def test_negative_numbers():
-    assert two_sum([-4, 8, 1, 5], 1) == (0, 3)
-
-def test_no_pair_returns_none():
-    assert two_sum([1, 2, 3], 100) is None
-
-def test_empty_list():
-    assert two_sum([], 5) is None
-@@ solution
-def two_sum(nums, target):
-    seen = {}                      # value -> index
-    for i, n in enumerate(nums):
-        need = target - n
-        if need in seen:
-            return (seen[need], i)
-        seen[n] = i
-    return None
-
-
-print(two_sum([2, 7, 11, 15], 9))
-@@ hint
-For each number `n`, the partner you need is `target - n`. Check the dict for the partner **before** storing `n`, which handles `[3, 3]` correctly.
-@@@
-title: Group task IDs by zone
-kind: build
-time: 5 min
-@@ prompt
-Given `(task_id, zone)` pairs, return a dict mapping each zone to the list of its task IDs, **in input order**. Try it with `defaultdict(list)`.
-@@ starter
-from collections import defaultdict
-
-
-def group_by_zone(tasks):
-    pass
-
-
-tasks = [(1, "north"), (2, "south"), (3, "north"), (4, "east"), (5, "south")]
-print(group_by_zone(tasks))
-@@ tests
-def test_groups():
-    tasks = [(1, "north"), (2, "south"), (3, "north"), (4, "east"), (5, "south")]
-    assert group_by_zone(tasks) == {"north": [1, 3], "south": [2, 5], "east": [4]}
-
-def test_empty():
-    assert group_by_zone([]) == {}
-
-def test_single_zone_keeps_order():
-    assert group_by_zone([(3, "a"), (1, "a"), (2, "a")]) == {"a": [3, 1, 2]}
-@@ solution
-from collections import defaultdict
-
-
-def group_by_zone(tasks):
-    groups = defaultdict(list)
-    for task_id, zone in tasks:
-        groups[zone].append(task_id)
-    return dict(groups)
-
-
-tasks = [(1, "north"), (2, "south"), (3, "north"), (4, "east"), (5, "south")]
-print(group_by_zone(tasks))
-@@@
 title: Balanced brackets
 kind: build
 time: 10 min
 @@ prompt
 Return `True` if every bracket in the string is closed in the right order. Brackets are `()`, `[]` and `{}`; ignore any other characters.
+
+`"{[()]}"` → `True`, `"([)]"` → `False`, `"(("` → `False`.
 @@ starter
 def is_balanced(text):
     pass
@@ -654,7 +494,7 @@ title: Round-robin robots
 kind: build
 time: 8 min
 @@ prompt
-Robots take turns at one charger. `jobs` is a list of `(robot_id, steps)`. On each turn, the robot at the front does **one** step. If it still has steps left, it goes to the **back** of the queue. Return the robot IDs in the order they **finish**.
+Robots wait in line for one charger. Each turn, the front robot charges once, then goes to the back if it needs more. Return the order they finish.
 
 `[("A", 2), ("B", 1), ("C", 3)]` → turns A, B, C, A, C, C → finish order `["B", "A", "C"]`.
 @@ starter
@@ -691,9 +531,9 @@ def finish_order(jobs):
     queue = deque(jobs)
     finished = []
     while queue:
-        robot, steps = queue.popleft()
-        if steps > 1:
-            queue.append((robot, steps - 1))
+        robot, turns = queue.popleft()
+        if turns > 1:
+            queue.append((robot, turns - 1))
         else:
             finished.append(robot)
     return finished
@@ -701,16 +541,16 @@ def finish_order(jobs):
 
 print(finish_order([("A", 2), ("B", 1), ("C", 3)]))
 @@ hint
-Put the jobs in a `deque`. Loop while it isn't empty: `popleft()` a job, then either `append` it back with one fewer step, or record it as finished.
+Put the jobs in a `deque`. Loop while it isn't empty: `popleft()` a robot, then either `append` it back with one fewer turn, or record it as finished.
 @@@
 title: Priority task queue
 kind: build
 time: 15 min
 @@ prompt
-Build a `TaskQueue` on top of `heapq`:
+Build a `TaskQueue`:
 
 - `push(task_id, priority)`: a **higher** priority number is more urgent.
-- `pop()`: return the most urgent task ID. Equal priorities come out in the order they were pushed. Raise `IndexError` if the queue is empty.
+- `pop()`: return the most urgent task ID. Equal priorities come out in the order they were pushed.
 - `len(queue)`: the number of tasks waiting.
 @@ starter
 import heapq
@@ -759,10 +599,6 @@ def test_len_tracks_items():
     q.pop()
     assert len(q) == 1
 
-def test_pop_empty_raises_index_error():
-    with raises(IndexError):
-        TaskQueue().pop()
-
 def test_queues_are_independent():
     a, b = TaskQueue(), TaskQueue()
     a.push("only-in-a", 1)
@@ -781,8 +617,6 @@ class TaskQueue:
         heapq.heappush(self._heap, (-priority, next(self._counter), task_id))
 
     def pop(self):
-        if not self._heap:
-            raise IndexError("pop from empty TaskQueue")
         _, _, task_id = heapq.heappop(self._heap)
         return task_id
 
@@ -796,7 +630,87 @@ q.push("T2", 10)
 q.push("T3", 5)
 print(q.pop(), q.pop(), q.pop())
 @@ hint
-Store `(-priority, next(counter), task_id)`. `heapq.heappop` on an empty list already raises `IndexError`, but an explicit check gives a clearer message.
+Store `(-priority, next(counter), task_id)` in the heap.
+@@@
+title: Group task IDs by zone
+kind: build
+time: 5 min
+@@ prompt
+Given `(task_id, zone)` pairs, return a dict mapping each zone to the list of its task IDs, **in input order**.
+
+`[(1, "north"), (2, "south"), (3, "north")]` → `{"north": [1, 3], "south": [2]}`.
+@@ starter
+from collections import defaultdict
+
+
+def group_by_zone(tasks):
+    pass
+
+
+tasks = [(1, "north"), (2, "south"), (3, "north"), (4, "east"), (5, "south")]
+print(group_by_zone(tasks))
+# {'north': [1, 3], 'south': [2, 5], 'east': [4]}
+@@ tests
+def test_groups():
+    tasks = [(1, "north"), (2, "south"), (3, "north"), (4, "east"), (5, "south")]
+    assert group_by_zone(tasks) == {"north": [1, 3], "south": [2, 5], "east": [4]}
+
+def test_empty():
+    assert group_by_zone([]) == {}
+
+def test_single_zone_keeps_order():
+    assert group_by_zone([(3, "a"), (1, "a"), (2, "a")]) == {"a": [3, 1, 2]}
+@@ solution
+from collections import defaultdict
+
+
+def group_by_zone(tasks):
+    groups = defaultdict(list)
+    for task_id, zone in tasks:
+        groups[zone].append(task_id)
+    return dict(groups)
+
+
+tasks = [(1, "north"), (2, "south"), (3, "north"), (4, "east"), (5, "south")]
+print(group_by_zone(tasks))
+@@@
+title: First repeated item
+kind: build
+time: 5 min
+@@ prompt
+Return the first item that appears twice, or `None`. `[3, 1, 4, 1, 3]` → `1`.
+@@ starter
+def first_repeat(items):
+    pass
+
+
+print(first_repeat([3, 1, 4, 1, 3]))   # 1
+@@ tests
+def test_example():
+    assert first_repeat([3, 1, 4, 1, 3]) == 1
+
+def test_no_repeats():
+    assert first_repeat([1, 2, 3]) is None
+
+def test_strings():
+    assert first_repeat(["R1", "R2", "R2", "R1"]) == "R2"
+
+def test_empty():
+    assert first_repeat([]) is None
+
+def test_falsy_items_still_count():
+    assert first_repeat([0, 0]) == 0
+@@ solution
+def first_repeat(items):
+    seen = set()
+    for item in items:
+        if item in seen:
+            return item
+        seen.add(item)
+    return None
+
+
+print(first_repeat([3, 1, 4, 1, 3]))
 @@@
 title: Robot dataclass
 kind: build
@@ -845,67 +759,4 @@ class Robot:
 
 r = Robot("R1")
 print(r)
-@@@
-title: Shortest path on a grid (stretch)
-kind: build
-time: 20 min
-@@ prompt
-A warehouse floor is a list of strings: `.` is free, `#` is a shelf. Return the **minimum number of steps** (up, down, left or right) from `start` to `goal`, both given as `(row, col)`. Return `-1` if the goal can't be reached.
-
-This is breadth-first search: a `deque` of positions plus a `set` of visited cells. It's a top-10 interview pattern.
-@@ starter
-from collections import deque
-
-
-def shortest_path(grid, start, goal):
-    pass
-
-
-floor = [
-    "..#.",
-    "..#.",
-    "....",
-]
-print(shortest_path(floor, (0, 0), (0, 3)))   # 7
-@@ tests
-FLOOR = ["..#.", "..#.", "...."]
-
-def test_route_around_shelves():
-    assert shortest_path(FLOOR, (0, 0), (0, 3)) == 7
-
-def test_start_equals_goal():
-    assert shortest_path(FLOOR, (1, 1), (1, 1)) == 0
-
-def test_unreachable():
-    assert shortest_path([".#.", "###", "..."], (0, 0), (2, 2)) == -1
-
-def test_straight_line():
-    assert shortest_path(["....."], (0, 0), (0, 4)) == 4
-
-def test_does_not_walk_off_the_grid():
-    assert shortest_path(["..", ".."], (0, 0), (1, 1)) == 2
-@@ solution
-from collections import deque
-
-
-def shortest_path(grid, start, goal):
-    rows, cols = len(grid), len(grid[0])
-    queue = deque([(start, 0)])
-    visited = {start}
-    while queue:
-        (r, c), steps = queue.popleft()
-        if (r, c) == goal:
-            return steps
-        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            nr, nc = r + dr, c + dc
-            if 0 <= nr < rows and 0 <= nc < cols and grid[nr][nc] == "." and (nr, nc) not in visited:
-                visited.add((nr, nc))
-                queue.append(((nr, nc), steps + 1))
-    return -1
-
-
-floor = ["..#.", "..#.", "...."]
-print(shortest_path(floor, (0, 0), (0, 3)))
-@@ hint
-Put `(position, steps)` in the deque. Pop from the left, and for each of the 4 neighbours that is inside the grid, free, and not visited: mark it visited and append it with `steps + 1`.
 ```

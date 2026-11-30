@@ -632,6 +632,88 @@ print(q.pop(), q.pop(), q.pop())
 @@ hint
 Store `(-priority, next(counter), task_id)` in the heap.
 @@@
+title: Robot statuses
+kind: build
+time: 8 min
+@@ prompt
+Build a `Fleet` that tracks robot statuses:
+
+- `update(robot_id, status)`: set or change a status.
+- `status(robot_id)`: return it, or `"unknown"`.
+- `idle()`: return the idle robot IDs, in the order added.
+@@ starter
+class Fleet:
+    def __init__(self):
+        pass
+
+    def update(self, robot_id, status):
+        pass
+
+    def status(self, robot_id):
+        pass
+
+    def idle(self):
+        pass
+
+
+fleet = Fleet()
+fleet.update("R1", "idle")
+fleet.update("R2", "busy")
+fleet.update("R3", "idle")
+print(fleet.status("R2"))   # busy
+print(fleet.status("R9"))   # unknown
+print(fleet.idle())         # ['R1', 'R3']
+@@ tests
+def test_update_and_status():
+    f = Fleet()
+    f.update("R1", "idle")
+    assert f.status("R1") == "idle"
+
+def test_update_overwrites():
+    f = Fleet()
+    f.update("R1", "idle")
+    f.update("R1", "charging")
+    assert f.status("R1") == "charging"
+
+def test_unknown_robot():
+    assert Fleet().status("R9") == "unknown"
+
+def test_idle_in_added_order():
+    f = Fleet()
+    f.update("R1", "idle")
+    f.update("R2", "busy")
+    f.update("R3", "idle")
+    assert f.idle() == ["R1", "R3"]
+
+def test_fleets_are_independent():
+    a, b = Fleet(), Fleet()
+    a.update("R1", "idle")
+    assert b.status("R1") == "unknown"
+@@ solution
+class Fleet:
+    def __init__(self):
+        self._statuses = {}
+
+    def update(self, robot_id, status):
+        self._statuses[robot_id] = status
+
+    def status(self, robot_id):
+        return self._statuses.get(robot_id, "unknown")
+
+    def idle(self):
+        return [r for r, s in self._statuses.items() if s == "idle"]
+
+
+fleet = Fleet()
+fleet.update("R1", "idle")
+fleet.update("R2", "busy")
+fleet.update("R3", "idle")
+print(fleet.status("R2"))
+print(fleet.status("R9"))
+print(fleet.idle())
+@@ hint
+Keep one dict of `robot_id -> status`. Assigning to an existing key overwrites it. `.get(key, default)` handles unknown robots, and `.items()` lets you loop over pairs.
+@@@
 title: Group task IDs by zone
 kind: build
 time: 5 min

@@ -1,6 +1,6 @@
 # Data structures
 
-The right data structure is often most of the solution.
+Most interview problems come down to picking the right structure. Learn when to use each one, and its Big-O.
 
 ## Overview
 
@@ -195,34 +195,22 @@ print(len(seen))     # 2
 
 ### Dataclass: objects that hold data
 
-A dataclass writes `__init__`, `__repr__` and `__eq__` for you.
+A dataclass is a class that mainly stores values.
 
-#### Without a dataclass
+#### Using a class
 
 ```python
 class Task:
     def __init__(self, id, priority):
         self.id = id
         self.priority = priority
-```
-
-#### With a dataclass
-
-```python
-from dataclasses import dataclass
-
-@dataclass
-class Task:
-    id: str
-    priority: int
+        self.tags = []
 
 task = Task("T1", 5)
-print(task)   # Task(id='T1', priority=5)
+print(task)   # <__main__.Task object at 0x...>
 ```
 
-#### List fields: `default_factory`
-
-Never write `tags: list = []`. Use `field(default_factory=list)` so each task gets its own list:
+#### Using `@dataclass` (preferred)
 
 ```python
 from dataclasses import dataclass, field
@@ -231,44 +219,19 @@ from dataclasses import dataclass, field
 class Task:
     id: str
     priority: int
-    tags: list[str] = field(default_factory=list)
+    tags: list = field(default_factory=list)
 
-t1 = Task("T1", 5)
-t2 = Task("T2", 3)
-t1.tags.append("urgent")
-
-print(t1.tags)   # ['urgent']
-print(t2.tags)   # []
+task = Task("T1", 5)
+print(task)   # Task(id='T1', priority=5, tags=[])
 ```
+
+`@dataclass` writes `__init__` (the constructor), `__repr__` (a readable print) and `__eq__` (`==` compares values) for you.
 
 ---
 
-## Watch out
-
-- `sort()` returns `None`. Use `sorted()` when you need the result.
-- Never use `[]` or `{}` as a default argument. Use `None` and create it inside.
-
 ## Exercises
 
-For every exercise, say out loud **which structure** you picked, **why**, and its **Big-O**.
-
-### Quiz
-
-Answer without scrolling up.
-
 ```quiz
-? What is printed?
-~~~
-nums = [3, 1, 2]
-result = nums.sort()
-print(result)
-~~~
-- `[1, 2, 3]`
-* `None`
-- `[3, 1, 2]`
-- `TypeError`
-> `list.sort()` sorts in place and returns `None`. Use `sorted(nums)` for a new list.
-
 ? What does this print?
 ~~~
 tasks = ["a", "b", "c"]
@@ -367,8 +330,6 @@ print(groups["b"])
 - Dataclasses can't contain lists otherwise
 > A plain `= []` default would be one list shared by every instance (dataclasses actually refuse it with a `ValueError`).
 ```
-
-### Code exercises
 
 ```drill
 @@ title Code exercises

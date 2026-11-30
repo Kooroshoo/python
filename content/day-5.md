@@ -33,6 +33,14 @@ if task is not None:                     # fix
     task.status = "assigned"
 ```
 
+`sort()` sorts in place and returns `None`.
+
+```python norun
+tasks = tasks.sort()                     # bug: tasks is now None
+
+tasks.sort()                             # fix
+```
+
 Wrong "infinity" when searching for a minimum.
 
 ```python norun
@@ -136,6 +144,18 @@ new_grid = copy.deepcopy(grid)    # fix
 ## Exercises
 
 ```quiz
+? What is printed?
+~~~
+nums = [3, 1, 2]
+result = nums.sort()
+print(result)
+~~~
+- `[1, 2, 3]`
+* `None`
+- `[3, 1, 2]`
+- `TypeError`
+> `list.sort()` sorts in place and returns `None`. Use `sorted(nums)` for a new list.
+
 ? What does this print?
 ~~~
 def add(item, items=[]):

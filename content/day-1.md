@@ -94,6 +94,131 @@ x, y = point
 print(x, y)   # 3 4
 ```
 
+### set
+
+An unordered collection of unique items, with constant-time membership checks.
+
+```python
+nums = {1, 2, 3}
+
+nums.add(3)        # {1, 2, 3}, already there
+nums.add(4)        # {1, 2, 3, 4}
+nums.remove(1)     # {2, 3, 4}
+
+print(2 in nums)   # True
+```
+
+- **O(1):** `add`, `remove`, `x in nums`
+- No order, so no indexing.
+- `a & b` in both, `a | b` in either, `a - b` only in `a`.
+
+**Most common optimisation in interviews:** replace `x in some_list` inside a loop with `x in some_set`. That turns O(n²) into O(n).
+
+### dict
+
+A mapping from keys to values, with constant-time lookup. The most used structure in interviews.
+
+```python
+ages = {"ana": 30, "ben": 25}
+
+ages["cy"] = 40         # {'ana': 30, 'ben': 25, 'cy': 40}
+del ages["ben"]         # {'ana': 30, 'cy': 40}
+
+print(ages["ana"])      # 30
+print(ages.get("zoe"))  # None
+print("cy" in ages)     # True
+```
+
+- **O(1):** add, remove, lookup, `key in d`
+- `d[key]` raises `KeyError` if missing. `d.get(key)` returns `None`.
+- Keys must be immutable: strings, numbers and tuples work, lists don't.
+
+Two shortcuts from `collections` save the most common boilerplate:
+
+```python
+from collections import Counter, defaultdict
+
+counts = Counter("banana")       # {'a': 3, 'n': 2, 'b': 1}
+print(counts.most_common(1))     # [('a', 3)]
+
+groups = defaultdict(list)
+groups["even"].append(2)         # no KeyError
+print(dict(groups))              # {'even': [2]}
+```
+
+- `Counter` counts items. `most_common(k)` returns the top `k`.
+- `defaultdict(list)` creates an empty list for a missing key.
+
+## Standard library
+
+### deque
+
+A double-ended queue, with constant-time adds and removes at both ends. The standard choice for first-in, first-out queues.
+
+```python
+from collections import deque
+
+queue = deque([1, 2, 3])
+
+queue.append(4)          # deque([1, 2, 3, 4])
+queue.popleft()          # deque([2, 3, 4])
+
+print(queue[0])          # 2
+```
+
+- **O(1):** `append`, `appendleft`, `pop`, `popleft`
+- **O(n):** `x in queue`
+- `list.pop()` removes the last item (a stack). `popleft()` removes the first (a queue).
+
+### heapq
+
+A min-heap: the smallest item is always first. Use it when you repeatedly need the next most urgent item.
+
+```python
+import heapq
+
+heap = []
+heapq.heappush(heap, 3)
+heapq.heappush(heap, 1)
+heapq.heappush(heap, 2)
+
+print(heap[0])               # 1, peek at the smallest
+print(heapq.heappop(heap))   # 1
+print(heapq.heappop(heap))   # 2
+```
+
+- **O(1):** `heap[0]`
+- **O(log n):** `heappush`, `heappop`
+- Highest first: push `-priority`. Stable ties: push `(-priority, counter, item)`.
+
+### dataclass
+
+A class for holding data. Python generates `__init__`, `__repr__` and `__eq__` for you.
+
+```python
+from dataclasses import dataclass, field
+
+@dataclass
+class Task:
+    id: str
+    priority: int = 1
+    tags: list = field(default_factory=list)
+
+task = Task("T1", 5)
+
+print(task)                    # Task(id='T1', priority=5, tags=[])
+print(task == Task("T1", 5))   # True
+```
+
+- Simple defaults work as usual: `priority: int = 1`.
+- List defaults need `field(default_factory=list)`, never `= []`.
+
+## Exercises
+
+### Quiz
+
+Answer without scrolling up.
+
 ```quiz
 ? What is printed?
 ~~~
@@ -106,9 +231,124 @@ print(result)
 - `[3, 1, 2]`
 - `TypeError`
 > `list.sort()` sorts in place and returns `None`. Use `sorted(nums)` for a new list.
+
+? What does this print?
+~~~
+tasks = ["a", "b", "c"]
+tasks.pop()
+print(tasks)
+~~~
+- `['b', 'c']`
+* `['a', 'b']`
+- `['a', 'c']`
+- `'c'`
+> `pop()` with no argument removes the **last** item. Use `pop(0)` or a `deque` for the first.
+
+? You check `if user_id in banned:` inside a loop over 1 million requests. What type should `banned` be?
+- `list`, since it keeps order
+- `tuple`, since it's immutable
+* `set`, since membership is O(1)
+- `str`, joined with commas
+> `in` on a list scans every item (O(n)); on a set it's a hash lookup (O(1)).
+
+? What does this print?
+~~~
+counts = {}
+for ch in "banana":
+    counts[ch] = counts.get(ch, 0) + 1
+print(counts)
+~~~
+* `{'b': 1, 'a': 3, 'n': 2}`
+- `{'a': 3, 'b': 1, 'n': 2}`
+- `KeyError: 'b'`
+- `{'b': 0, 'a': 2, 'n': 1}`
+> `get(ch, 0)` returns 0 for a new key, so there's no `KeyError`. Dicts keep insertion order: b, a, n.
+
+? What does `Counter(["a", "b", "a"]).most_common(1)` return?
+- `'a'`
+- `('a', 2)`
+* `[('a', 2)]`
+- `{'a': 2}`
+> It always returns a **list** of `(item, count)` tuples. Use `most_common(1)[0]` to unpack.
+
+? Which of these can be a dictionary key?
+- `[1, 2]`
+- `{"x": 1}`
+* `(1, "a")`
+- `(1, [2])`
+> Keys must be hashable. A tuple is hashable only if everything inside it is.
+
+? What does this print?
+~~~
+robots = {"R1": "idle"}
+print(robots.get("R2", "unknown"))
+~~~
+* `unknown`
+- `None`
+- `KeyError`
+- `idle`
+> `get` returns the default when the key is missing, instead of raising `KeyError`.
+
+? Which line counts how often each word appears in `words`?
+- `set(words)`
+- `dict(words)`
+* `Counter(words)`
+- `sorted(words)`
+> `Counter` builds `{word: count}` in one pass.
+
+? What does this print?
+~~~
+from collections import defaultdict
+groups = defaultdict(list)
+groups["a"].append(1)
+print(groups["b"])
+~~~
+- `KeyError`
+- `None`
+* `[]`
+- `[1]`
+> A missing key gets a fresh empty list instead of an error.
+
+? Why is `deque.popleft()` preferred over `list.pop(0)` for a queue?
+- `deque` keeps items sorted
+* `popleft()` is O(1); `pop(0)` is O(n) because every element shifts
+- `list.pop(0)` raises an error on large lists
+- `deque` uses less memory per item
+> Removing from the front of a list moves every remaining element one slot left.
+
+? What does `heapq.heappop(heap)` return?
+- The largest item
+- The most recently pushed item
+* The smallest item
+- A random item
+> `heapq` is a min-heap. Push `-priority` to get the largest first.
+
+? Why add an `itertools.count()` value to heap entries like `(-priority, next(counter), task)`?
+- It makes pushing faster
+* Equal priorities come out in insertion order, and the task objects are never compared
+- `heapq` requires exactly three values
+- It turns the min-heap into a max-heap
+> Tuples compare left to right. A unique counter breaks ties before Python ever tries `task < task`.
+
+? You always need the task with the **highest** priority next. Which is correct?
+- `heapq.heappush(heap, priority)`
+* `heapq.heappush(heap, -priority)`
+- `heapq.heappush(heap, priority)` then `heap[-1]`
+- Sort the list every time with `sort()`
+> `heapq` is a min-heap. Negating the priority makes the highest come out first.
+
+? Why use `field(default_factory=list)` in a dataclass?
+- It makes the field required
+- It sorts the list automatically
+* Each instance gets its own new list instead of sharing one
+- Dataclasses can't contain lists otherwise
+> A plain `= []` default would be one list shared by every instance (dataclasses actually refuse it with a `ValueError`).
 ```
 
-```exercise
+### Code exercises
+
+```drill
+@@ title Code exercises
 title: Top scores
 kind: build
 time: 5 min
@@ -146,38 +386,7 @@ print(top_scores(scores, 2))
 print(scores)
 @@ hint
 `sorted(..., reverse=True)` gives a new list, highest first. Then slice the first `n`.
-```
-
-### set
-
-An unordered collection of unique items, with constant-time membership checks.
-
-```python
-nums = {1, 2, 3}
-
-nums.add(3)        # {1, 2, 3}, already there
-nums.add(4)        # {1, 2, 3, 4}
-nums.remove(1)     # {2, 3, 4}
-
-print(2 in nums)   # True
-```
-
-- **O(1):** `add`, `remove`, `x in nums`
-- No order, so no indexing.
-- `a & b` in both, `a | b` in either, `a - b` only in `a`.
-
-**Most common optimisation in interviews:** replace `x in some_list` inside a loop with `x in some_set`. That turns O(n²) into O(n).
-
-```quiz
-? You check `if user_id in banned:` inside a loop over 1 million requests. What type should `banned` be?
-- `list`, since it keeps order
-- `tuple`, since it's immutable
-* `set`, since membership is O(1)
-- `str`, joined with commas
-> `in` on a list scans every item (O(n)); on a set it's a hash lookup (O(1)).
-```
-
-```exercise
+@@@
 title: First repeated item
 kind: build
 time: 5 min
@@ -215,73 +424,7 @@ def first_repeat(items):
 
 
 print(first_repeat([3, 1, 4, 1, 3]))
-```
-
-### dict
-
-A mapping from keys to values, with constant-time lookup. The most used structure in interviews.
-
-```python
-ages = {"ana": 30, "ben": 25}
-
-ages["cy"] = 40         # {'ana': 30, 'ben': 25, 'cy': 40}
-del ages["ben"]         # {'ana': 30, 'cy': 40}
-
-print(ages["ana"])      # 30
-print(ages.get("zoe"))  # None
-print("cy" in ages)     # True
-```
-
-- **O(1):** add, remove, lookup, `key in d`
-- `d[key]` raises `KeyError` if missing. `d.get(key)` returns `None`.
-- Keys must be immutable: strings, numbers and tuples work, lists don't.
-
-Two shortcuts from `collections` save the most common boilerplate:
-
-```python
-from collections import Counter, defaultdict
-
-counts = Counter("banana")       # {'a': 3, 'n': 2, 'b': 1}
-print(counts.most_common(1))     # [('a', 3)]
-
-groups = defaultdict(list)
-groups["even"].append(2)         # no KeyError
-print(dict(groups))              # {'even': [2]}
-```
-
-- `Counter` counts items. `most_common(k)` returns the top `k`.
-- `defaultdict(list)` creates an empty list for a missing key.
-
-```quiz
-? What does this print?
-~~~
-counts = {}
-for ch in "banana":
-    counts[ch] = counts.get(ch, 0) + 1
-print(counts)
-~~~
-* `{'b': 1, 'a': 3, 'n': 2}`
-- `{'a': 3, 'b': 1, 'n': 2}`
-- `KeyError: 'b'`
-- `{'b': 0, 'a': 2, 'n': 1}`
-> `get(ch, 0)` returns 0 for a new key, so there's no `KeyError`. Dicts keep insertion order: b, a, n.
-
-? What does `Counter(["a", "b", "a"]).most_common(1)` return?
-- `'a'`
-- `('a', 2)`
-* `[('a', 2)]`
-- `{'a': 2}`
-> It always returns a **list** of `(item, count)` tuples. Use `most_common(1)[0]` to unpack.
-
-? Which of these can be a dictionary key?
-- `[1, 2]`
-- `{"x": 1}`
-* `(1, "a")`
-- `(1, [2])`
-> Keys must be hashable. A tuple is hashable only if everything inside it is.
-```
-
-```exercise
+@@@
 title: Two sum
 kind: build
 time: 10 min
@@ -328,9 +471,7 @@ def two_sum(nums, target):
 print(two_sum([2, 7, 11, 15], 9))
 @@ hint
 For each number `n`, the partner you need is `target - n`. Check the dict for the partner **before** storing `n`, which handles `[3, 3]` correctly.
-```
-
-```exercise
+@@@
 title: Group task IDs by zone
 kind: build
 time: 5 min
@@ -369,9 +510,7 @@ def group_by_zone(tasks):
 
 tasks = [(1, "north"), (2, "south"), (3, "north"), (4, "east"), (5, "south")]
 print(group_by_zone(tasks))
-```
-
-```exercise
+@@@
 title: Top-k frequent words
 kind: build
 time: 8 min
@@ -410,39 +549,7 @@ def top_k(words, k):
 print(top_k(["pick", "drop", "pick", "move", "drop", "pick"], 2))
 @@ hint
 `most_common(k)` returns `[(word, count), ...]`. Unpack it with a list comprehension.
-```
-
-## Standard library
-
-### deque
-
-A double-ended queue, with constant-time adds and removes at both ends. The standard choice for first-in, first-out queues.
-
-```python
-from collections import deque
-
-queue = deque([1, 2, 3])
-
-queue.append(4)          # deque([1, 2, 3, 4])
-queue.popleft()          # deque([2, 3, 4])
-
-print(queue[0])          # 2
-```
-
-- **O(1):** `append`, `appendleft`, `pop`, `popleft`
-- **O(n):** `x in queue`
-- `list.pop()` removes the last item (a stack). `popleft()` removes the first (a queue).
-
-```quiz
-? Why is `deque.popleft()` preferred over `list.pop(0)` for a queue?
-- `deque` keeps items sorted
-* `popleft()` is O(1); `pop(0)` is O(n) because every element shifts
-- `list.pop(0)` raises an error on large lists
-- `deque` uses less memory per item
-> Removing from the front of a list moves every remaining element one slot left.
-```
-
-```exercise
+@@@
 title: Round-robin robots
 kind: build
 time: 8 min
@@ -495,46 +602,7 @@ def finish_order(jobs):
 print(finish_order([("A", 2), ("B", 1), ("C", 3)]))
 @@ hint
 Put the jobs in a `deque`. Loop while it isn't empty: `popleft()` a job, then either `append` it back with one fewer step, or record it as finished.
-```
-
-### heapq
-
-A min-heap: the smallest item is always first. Use it when you repeatedly need the next most urgent item.
-
-```python
-import heapq
-
-heap = []
-heapq.heappush(heap, 3)
-heapq.heappush(heap, 1)
-heapq.heappush(heap, 2)
-
-print(heap[0])               # 1, peek at the smallest
-print(heapq.heappop(heap))   # 1
-print(heapq.heappop(heap))   # 2
-```
-
-- **O(1):** `heap[0]`
-- **O(log n):** `heappush`, `heappop`
-- Highest first: push `-priority`. Stable ties: push `(-priority, counter, item)`.
-
-```quiz
-? What does `heapq.heappop(heap)` return?
-- The largest item
-- The most recently pushed item
-* The smallest item
-- A random item
-> `heapq` is a min-heap. Push `-priority` to get the largest first.
-
-? Why add an `itertools.count()` value to heap entries like `(-priority, next(counter), task)`?
-- It makes pushing faster
-* Equal priorities come out in insertion order, and the task objects are never compared
-- `heapq` requires exactly three values
-- It turns the min-heap into a max-heap
-> Tuples compare left to right. A unique counter breaks ties before Python ever tries `task < task`.
-```
-
-```exercise
+@@@
 title: Priority task queue
 kind: build
 time: 15 min
@@ -629,40 +697,7 @@ q.push("T3", 5)
 print(q.pop(), q.pop(), q.pop())
 @@ hint
 Store `(-priority, next(counter), task_id)`. `heapq.heappop` on an empty list already raises `IndexError`, but an explicit check gives a clearer message.
-```
-
-### dataclass
-
-A class for holding data. Python generates `__init__`, `__repr__` and `__eq__` for you.
-
-```python
-from dataclasses import dataclass, field
-
-@dataclass
-class Task:
-    id: str
-    priority: int = 1
-    tags: list = field(default_factory=list)
-
-task = Task("T1", 5)
-
-print(task)                    # Task(id='T1', priority=5, tags=[])
-print(task == Task("T1", 5))   # True
-```
-
-- Simple defaults work as usual: `priority: int = 1`.
-- List defaults need `field(default_factory=list)`, never `= []`.
-
-```quiz
-? Why use `field(default_factory=list)` in a dataclass?
-- It makes the field required
-- It sorts the list automatically
-* Each instance gets its own new list instead of sharing one
-- Dataclasses can't contain lists otherwise
-> A plain `= []` default would be one list shared by every instance (dataclasses actually refuse it with a `ValueError`).
-```
-
-```exercise
+@@@
 title: Robot dataclass
 kind: build
 time: 5 min
@@ -710,86 +745,7 @@ class Robot:
 
 r = Robot("R1")
 print(r)
-```
-
-## Exercises
-
-Test what you learned today. Answer without scrolling up.
-
-```quiz
-? You need to check `if order_id in processed` for 100,000 orders. What should `processed` be?
-- `list`
-- `tuple`
-* `set`
-- `deque`
-> Membership in a set is O(1). In a list or deque it's O(n), so the loop becomes O(n?).
-
-? What does this print?
-~~~
-tasks = ["a", "b", "c"]
-tasks.pop()
-print(tasks)
-~~~
-- `['b', 'c']`
-* `['a', 'b']`
-- `['a', 'c']`
-- `'c'`
-> `pop()` with no argument removes the **last** item. Use `pop(0)` or a `deque` for the first.
-
-? Robots should be served in the order they arrive. Which structure?
-- `list` with `pop(0)`
-* `deque` with `popleft()`
-- `set`
-- `heapq`
-> First in, first out is a queue. `deque.popleft()` is O(1); `list.pop(0)` is O(n).
-
-? What does this print?
-~~~
-robots = {"R1": "idle"}
-print(robots.get("R2", "unknown"))
-~~~
-* `unknown`
-- `None`
-- `KeyError`
-- `idle`
-> `get` returns the default when the key is missing, instead of raising `KeyError`.
-
-? You always need the task with the **highest** priority next. Which is correct?
-- `heapq.heappush(heap, priority)`
-* `heapq.heappush(heap, -priority)`
-- `heapq.heappush(heap, priority)` then `heap[-1]`
-- Sort the list every time with `sort()`
-> `heapq` is a min-heap. Negating the priority makes the highest come out first.
-
-? Which line counts how often each word appears in `words`?
-- `set(words)`
-- `dict(words)`
-* `Counter(words)`
-- `sorted(words)`
-> `Counter` builds `{word: count}` in one pass.
-
-? What does this print?
-~~~
-from collections import defaultdict
-groups = defaultdict(list)
-groups["a"].append(1)
-print(groups["b"])
-~~~
-- `KeyError`
-- `None`
-* `[]`
-- `[1]`
-> A missing key gets a fresh empty list instead of an error.
-
-? Which dataclass field is correct for a list of tags?
-- `tags: list = []`
-- `tags: list = None`
-* `tags: list = field(default_factory=list)`
-- `tags = list`
-> A plain `= []` would be shared by every instance, so dataclasses reject it. `default_factory` creates a new list each time.
-```
-
-```exercise
+@@@
 title: Shortest path on a grid (stretch)
 kind: build
 time: 20 min

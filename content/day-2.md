@@ -10,7 +10,7 @@ Most interview code is a handful of small classes. Learn to write them cleanly, 
 | Encapsulation | Protecting an object's data | `_name`, `@property` |
 | Inheritance | Reusing a parent ("is-a") | `class Drone(Robot)`, `super()` |
 | Abstraction | Requiring methods in subclasses | `ABC`, `@abstractmethod` |
-| Polymorphism | Same call, different behaviour | Same method name on each class |
+| Polymorphism | Same call, different behaviour | `robot.speed()` on any robot type |
 | Composition | Reusing parts ("has-a") | `self.battery = Battery()` |
 | Dunder methods | Printing, comparing, sorting | `__repr__`, `__eq__`, `__lt__` |
 | Classmethod | Alternative constructors | `@classmethod`, `cls` |

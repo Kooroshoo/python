@@ -4,16 +4,16 @@ The right data structure is often most of the solution.
 
 ## Overview
 
-| Structure | Use for | Big-O |
-|---|---|---|
-| `list` | Ordered items | O(1): `add` `remove` at end · O(n): `search` |
-| `set` | Unique items | O(1): `add` `remove` `search` |
-| `dict` | Lookup by key | O(1): `add` `remove` `search` |
-| `deque` | Queue | O(1): `add` `remove` at both ends · O(n): `search` |
-| `heapq` | Priority queue | O(log n): `add` `remove` · O(n): `search` |
-| `dataclass` | Data objects | — |
+| Structure | Use for | Fast | Slow |
+|---|---|---|---|
+| `list` | Ordered items | O(1) `append`, `pop()` | O(n) `in`, `pop(0)`, `insert(0, x)` |
+| `set` | Unique items | O(1) `add`, `remove`, `in` | — |
+| `dict` | Lookup by key | O(1) `d[k]`, `d[k] = v`, `in` | — |
+| `deque` | Queue | O(1) `append`, `popleft` | O(n) `in` |
+| `heapq` | Priority queue | O(log n) `heappush`, `heappop` | O(n) `in` |
+| `dataclass` | Data objects | — | — |
 
-**Skip:** linked lists, tries, segment trees.
+**Not needed:** linked lists, trees and graphs. They're LeetCode-style topics, outside this interview's scope.
 
 ## Built-in
 

@@ -117,16 +117,11 @@ print(heapq.heappop(heap))   # (-5, 0, 'T1')
 
 ---
 
-### Group items: `dict` and `defaultdict`
+### Group items
 
-A dictionary maps keys to values.
+Collect items that share a key, like names by their first letter.
 
-```python
-users = {"u1": "Alice", "u2": "Ben"}
-print(users["u1"])   # Alice
-```
-
-#### Using a normal dictionary
+#### Using a dict
 
 ```python
 names = ["Ana", "Ben", "Alex"]
@@ -141,7 +136,7 @@ for name in names:
 print(groups)   # {'A': ['Ana', 'Alex'], 'B': ['Ben']}
 ```
 
-#### Using `defaultdict(list)`: less repetitive
+#### Using `defaultdict` (preferred)
 
 ```python
 from collections import defaultdict
@@ -155,7 +150,7 @@ for name in names:
 print(dict(groups))   # {'A': ['Ana', 'Alex'], 'B': ['Ben']}
 ```
 
-`defaultdict(list)` creates an empty list the first time a key is used. Lookups and inserts are O(1) on average.
+`defaultdict(list)` creates the empty list for you. Lookups and inserts are O(1) on average.
 
 ---
 

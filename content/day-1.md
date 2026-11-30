@@ -129,7 +129,9 @@ robots["r2"] = "busy"
 
 status = robots["r1"]
 print(status)   # idle
-print(robots)   # {'r1': 'idle', 'r2': 'busy'}
+
+for robot_id, status in robots.items():
+    print(robot_id, status)   # r1 idle, then r2 busy
 ```
 
 Adding and looking up are O(1). `robots.get("r3")` returns `None` instead of raising a `KeyError`.

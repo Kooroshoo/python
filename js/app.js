@@ -4,7 +4,7 @@
 /* ---------- Pages ---------- */
 const PAGES = [
     { slug: '', file: 'content/home.md', nav: 'Overview' },
-    { slug: 'day-1', file: 'content/day-1.md', day: 1, nav: 'Data structures', time: '~3 h', blurb: 'list, dict, set, deque, heapq, Counter, dataclass and their Big-O.' },
+    { slug: 'day-1', file: 'content/day-1.md', day: 1, nav: 'Data structures', time: '~2 h', blurb: 'Stack, queue, heap, dict, set, grouping and dataclass, and their Big-O.' },
     { slug: 'day-2', file: 'content/day-2.md', day: 2, nav: 'OOP', time: '~2.5 h', blurb: 'Classes, inheritance, properties, ABCs, dunder methods, composition.' },
     { slug: 'day-3', file: 'content/day-3.md', day: 3, nav: 'Design patterns', time: '~2.5 h', blurb: 'Strategy, Factory, Observer, Decorator, DI, Adapter, State, Singleton.' },
     { slug: 'day-4', file: 'content/day-4.md', day: 4, nav: 'Build a system', time: '~3 h', blurb: 'Build a warehouse task manager step by step, then from scratch.' },

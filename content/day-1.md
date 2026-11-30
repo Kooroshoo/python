@@ -75,8 +75,7 @@ print(first)   # A
 
 ---
 
-### Priority queue
-
+### Priority queue: most urgent first
 A priority queue always removes the most important item next.
 
 #### Using `heapq`
@@ -117,17 +116,38 @@ print(heapq.heappop(heap))   # (-5, 0, 'T1')
 
 ---
 
-### Group items
+### Hash map: look up by key
+
+A hash map stores each value under a key, so you can find it directly.
+
+#### Using a dict
+
+```python
+robots = {}
+robots["r1"] = "idle"
+robots["r2"] = "busy"
+
+status = robots["r1"]
+print(status)   # idle
+print(robots)   # {'r1': 'idle', 'r2': 'busy'}
+```
+
+Adding and looking up are O(1). `robots.get("r3")` returns `None` instead of raising a `KeyError`.
+
+Keys must be hashable: a tuple like `(1, 2)` works, a list like `[1, 2]` doesn't.
+
+---
+
+### Grouping: items by key
 
 Collect items that share a key, like names by their first letter.
 
 #### Using a dict
 
 ```python
-names = ["Ana", "Ben", "Alex"]
 groups = {}
 
-for name in names:
+for name in ["Ana", "Ben", "Alex"]:
     letter = name[0]
     if letter not in groups:
         groups[letter] = []
@@ -141,81 +161,39 @@ print(groups)   # {'A': ['Ana', 'Alex'], 'B': ['Ben']}
 ```python
 from collections import defaultdict
 
-names = ["Ana", "Ben", "Alex"]
 groups = defaultdict(list)
 
-for name in names:
+for name in ["Ana", "Ben", "Alex"]:
     groups[name[0]].append(name)
 
 print(dict(groups))   # {'A': ['Ana', 'Alex'], 'B': ['Ben']}
 ```
 
-`defaultdict(list)` creates the empty list for you. Lookups and inserts are O(1) on average.
+`defaultdict(list)` creates an empty list the first time a key is used, so the `if` check goes away.
 
 ---
 
-### Count items: `Counter`
+### Hash set: no duplicates
+
+A hash set stores each item once, and checks if an item is there directly.
+
+#### Using a set
 
 ```python
-from collections import Counter
-
-votes = ["A", "B", "A", "C", "A", "B"]
-counts = Counter(votes)
-
-print(counts)                  # Counter({'A': 3, 'B': 2, 'C': 1})
-print(counts.most_common(1))   # [('A', 3)]
-
-item, count = counts.most_common(1)[0]
-print(item, count)             # A 3
-```
-
-`most_common(1)` returns a **list of tuples**, so use `[0]` to get the item and its count.
-
----
-
-### Detect duplicates: `set`
-
-A set stores unique values.
-
-```python
-numbers = {1, 2, 3}
-numbers.add(2)
-print(numbers)   # {1, 2, 3}
-```
-
-A common interview pattern: remember what you've already seen.
-
-```python
-numbers = [4, 2, 7, 2, 9]
 seen = set()
+seen.add("A")
+seen.add("B")
+seen.add("A")
 
-for n in numbers:
-    if n in seen:
-        print("Duplicate:", n)   # Duplicate: 2
-    seen.add(n)
+print("A" in seen)   # True
+print(len(seen))     # 2
 ```
 
-`in` on a set is O(1) on average, so the loop is O(n). With a list it would be O(n²).
+`in` is O(1), and adding a duplicate does nothing.
 
 ---
 
-### Keys must be hashable
-
-Dictionary keys and set items must be hashable.
-
-- **Hashable:** `str`, `int`, `float`, `bool`, `tuple`
-- **Not hashable:** `list`, `dict`, `set`
-
-```python
-grid = {(1, 2): "robot"}   # works
-grid = {[1, 2]: "robot"}   # TypeError: unhashable type: 'list'
-```
-
-Use a tuple when the key is a coordinate.
-
----
-
-### Data objects: `dataclass`
+### Dataclass: objects that hold data
 
 A dataclass writes `__init__`, `__repr__` and `__eq__` for you.
 
@@ -323,13 +301,6 @@ print(counts)
 - `{'b': 0, 'a': 2, 'n': 1}`
 > `get(ch, 0)` returns 0 for a new key, so there's no `KeyError`. Dicts keep insertion order: b, a, n.
 
-? What does `Counter(["a", "b", "a"]).most_common(1)` return?
-- `'a'`
-- `('a', 2)`
-* `[('a', 2)]`
-- `{'a': 2}`
-> It always returns a **list** of `(item, count)` tuples. Use `most_common(1)[0]` to unpack.
-
 ? Which of these can be a dictionary key?
 - `[1, 2]`
 - `{"x": 1}`
@@ -347,13 +318,6 @@ print(robots.get("R2", "unknown"))
 - `KeyError`
 - `idle`
 > `get` returns the default when the key is missing, instead of raising `KeyError`.
-
-? Which line counts how often each word appears in `words`?
-- `set(words)`
-- `dict(words)`
-* `Counter(words)`
-- `sorted(words)`
-> `Counter` builds `{word: count}` in one pass.
 
 ? What does this print?
 ~~~
@@ -569,45 +533,6 @@ def group_by_zone(tasks):
 
 tasks = [(1, "north"), (2, "south"), (3, "north"), (4, "east"), (5, "south")]
 print(group_by_zone(tasks))
-@@@
-title: Top-k frequent words
-kind: build
-time: 8 min
-@@ prompt
-Return the `k` most frequent words, most frequent first. When counts tie, the word that **appeared first** in the input comes first. `Counter.most_common` already behaves this way.
-@@ starter
-from collections import Counter
-
-
-def top_k(words, k):
-    pass
-
-
-print(top_k(["pick", "drop", "pick", "move", "drop", "pick"], 2))   # ['pick', 'drop']
-@@ tests
-def test_basic():
-    assert top_k(["pick", "drop", "pick", "move", "drop", "pick"], 2) == ["pick", "drop"]
-
-def test_ties_keep_first_seen_order():
-    assert top_k(["b", "a", "c", "a", "b"], 2) == ["b", "a"]
-
-def test_k_larger_than_unique_words():
-    assert top_k(["x", "y", "x"], 5) == ["x", "y"]
-
-def test_returns_words_not_tuples():
-    result = top_k(["a"], 1)
-    assert result == ["a"], f"expected ['a'], got {result!r}"
-@@ solution
-from collections import Counter
-
-
-def top_k(words, k):
-    return [word for word, _ in Counter(words).most_common(k)]
-
-
-print(top_k(["pick", "drop", "pick", "move", "drop", "pick"], 2))
-@@ hint
-`most_common(k)` returns `[(word, count), ...]`. Unpack it with a list comprehension.
 @@@
 title: Balanced brackets
 kind: build

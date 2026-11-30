@@ -44,6 +44,7 @@ print(pending_ids, priority_by_id, statuses, total, sep="\n")
 | Manual min/max tracking | `min(xs, key=...)`, `max(..., default=None)` |
 | Multi-level sorting by hand | `sorted(xs, key=lambda t: (-t.priority, t.id))` |
 | `first = xs[0]; rest = xs[1:]` | `first, *rest = xs` |
+| `d[x] = d.get(x, 0) + 1` in a loop | `Counter(xs)`, then `.most_common(k)` |
 
 ```python
 robots = [("R1", 80, (0, 0)), ("R2", 15, (5, 5)), ("R3", 80, (1, 1))]
@@ -62,6 +63,9 @@ print(first[0], len(rest))
 
 names, positions = ["R1", "R2"], [(0, 0), (5, 5)]
 print(dict(zip(names, positions)))
+
+from collections import Counter
+print(Counter(["A", "B", "A"]).most_common(1))   # [('A', 2)]
 ```
 
 ### *args and **kwargs
@@ -405,6 +409,61 @@ print(sum(gen), sum(gen))
 - `first = [1]`, `rest = [2, 3, 4]`
 - `SyntaxError`
 > Starred assignment always collects into a **list**.
+
+? Which line counts how often each word appears in `words`?
+- `set(words)`
+- `dict(words)`
+* `Counter(words)`
+- `sorted(words)`
+> `Counter` builds `{word: count}` in one pass.
+
+? What does `Counter(["a", "b", "a"]).most_common(1)` return?
+- `'a'`
+- `('a', 2)`
+* `[('a', 2)]`
+- `{'a': 2}`
+> It always returns a **list** of `(item, count)` tuples. Use `most_common(1)[0]` to unpack.
+```
+
+```exercise
+title: Top-k frequent words
+kind: build
+time: 8 min
+@@ prompt
+Return the `k` most frequent words, most frequent first. When counts tie, the word that **appeared first** in the input comes first. `Counter.most_common` already behaves this way.
+@@ starter
+from collections import Counter
+
+
+def top_k(words, k):
+    pass
+
+
+print(top_k(["pick", "drop", "pick", "move", "drop", "pick"], 2))   # ['pick', 'drop']
+@@ tests
+def test_basic():
+    assert top_k(["pick", "drop", "pick", "move", "drop", "pick"], 2) == ["pick", "drop"]
+
+def test_ties_keep_first_seen_order():
+    assert top_k(["b", "a", "c", "a", "b"], 2) == ["b", "a"]
+
+def test_k_larger_than_unique_words():
+    assert top_k(["x", "y", "x"], 5) == ["x", "y"]
+
+def test_returns_words_not_tuples():
+    result = top_k(["a"], 1)
+    assert result == ["a"], f"expected ['a'], got {result!r}"
+@@ solution
+from collections import Counter
+
+
+def top_k(words, k):
+    return [word for word, _ in Counter(words).most_common(k)]
+
+
+print(top_k(["pick", "drop", "pick", "move", "drop", "pick"], 2))
+@@ hint
+`most_common(k)` returns `[(word, count), ...]`. Unpack it with a list comprehension.
 ```
 
 ```exercise

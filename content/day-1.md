@@ -6,7 +6,7 @@ The right data structure is often most of the solution.
 
 | Structure | Use for | Fast | Slow |
 |---|---|---|---|
-| `list` | Ordered items | O(1) `l[i]`, `append`, `pop()` | O(n) `in`, `pop(0)`, `insert(0, x)` |
+| `list` | A sequence of items | O(1) `l[i]`, `append`, `pop()` | O(n) `in`, `pop(0)`, `insert(0, x)` |
 | `set` | Unique items | O(1) `add`, `remove`, `in` | — |
 | `dict` | Lookup by key | O(1) `d[k]`, `d[k] = v`, `in` | — |
 | `deque` | Queue | O(1) `append`, `popleft` | O(n) `in` |
@@ -15,185 +15,241 @@ The right data structure is often most of the solution.
 
 **Not needed:** linked lists, trees and graphs. They're LeetCode-style topics, outside this interview's scope.
 
-## Built-in
+## Core structures
 
-### list
+### Stack: last in, first out
 
-An ordered, mutable sequence. The default choice for a collection of items.
+A stack removes the most recently added item first.
 
-Create a list, add to the end, remove from the end, and read by index:
-
-```python
-nums = [1, 2, 3]
-
-nums.append(4)    # [1, 2, 3, 4]
-nums.pop()        # [1, 2, 3]
-
-print(nums[0])    # 1
-print(nums[-1])   # 3
-```
-
-- **O(1):** `append`, `pop`, `nums[i]`
-
-Insert or remove at the front, and search for a value:
+#### Using a list
 
 ```python
-nums = [1, 2, 3]
+stack = []
+stack.append("A")
+stack.append("B")
+stack.append("C")
 
-nums.insert(0, 0)   # [0, 1, 2, 3]
-nums.pop(0)         # [1, 2, 3]
-
-print(2 in nums)    # True
+last = stack.pop()
+print(last)    # C
+print(stack)   # ['A', 'B']
 ```
 
-- **O(n):** `insert`, `pop(0)`, `x in nums`
+`append()` and `pop()` both work at the end of the list, so both are O(1).
 
-Lists can hold any type, such as strings:
+---
+
+### Queue: first in, first out
+
+A queue removes items in the order they were added.
+
+#### Using a list
 
 ```python
-names = ["ana", "ben"]
+queue = []
+queue.append("A")
+queue.append("B")
+queue.append("C")
 
-names.append("cy")   # ['ana', 'ben', 'cy']
-
-print(names[-1])     # cy
-print(len(names))    # 3
+first = queue.pop(0)
+print(first)   # A
+print(queue)   # ['B', 'C']
 ```
 
-Other common operations:
+`append()` adds to the end and `pop(0)` removes from the front. But `pop(0)` is O(n): every remaining item has to shift.
 
-```python
-nums = [3, 1, 2]
-
-print(nums[0:2])      # [3, 1]
-print(nums[::-1])     # [2, 1, 3]
-print(max(nums))      # 3
-print(sum(nums))      # 6
-```
-
-- `nums[a:b]` slices, `nums[::-1]` reverses.
-- `len`, `max`, `min` and `sum` work on any list.
-
-Sort with `sorted()`, which returns a new list. `sort()` changes the list in place and returns `None`:
-
-```python
-nums = [3, 1, 2]
-
-print(sorted(nums))   # [1, 2, 3]
-print(nums.sort())    # None
-print(nums)           # [1, 2, 3]
-```
-
-- **O(n log n):** `sorted`, `sort`
-
-A **tuple** is an immutable list. Use it for fixed records:
-
-```python
-point = (3, 4)
-x, y = point
-
-print(x, y)   # 3 4
-```
-
-### set
-
-An unordered collection of unique items, with constant-time membership checks.
-
-```python
-nums = {1, 2, 3}
-
-nums.add(3)        # {1, 2, 3}, already there
-nums.add(4)        # {1, 2, 3, 4}
-nums.remove(1)     # {2, 3, 4}
-
-print(2 in nums)   # True
-```
-
-- **O(1):** `add`, `remove`, `x in nums`
-- No order, so no indexing.
-- `a & b` in both, `a | b` in either, `a - b` only in `a`.
-
-**Most common optimisation in interviews:** replace `x in some_list` inside a loop with `x in some_set`. That turns O(n²) into O(n).
-
-### dict
-
-A mapping from keys to values, with constant-time lookup. The most used structure in interviews.
-
-```python
-ages = {"ana": 30, "ben": 25}
-
-ages["cy"] = 40         # {'ana': 30, 'ben': 25, 'cy': 40}
-del ages["ben"]         # {'ana': 30, 'cy': 40}
-
-print(ages["ana"])      # 30
-print(ages.get("zoe"))  # None
-print("cy" in ages)     # True
-```
-
-- **O(1):** add, remove, lookup, `key in d`
-- `d[key]` raises `KeyError` if missing. `d.get(key)` returns `None`.
-- Keys must be immutable: strings, numbers and tuples work, lists don't.
-
-Two shortcuts from `collections` save the most common boilerplate:
-
-```python
-from collections import Counter, defaultdict
-
-counts = Counter("banana")       # {'a': 3, 'n': 2, 'b': 1}
-print(counts.most_common(1))     # [('a', 3)]
-
-groups = defaultdict(list)
-groups["even"].append(2)         # no KeyError
-print(dict(groups))              # {'even': [2]}
-```
-
-- `Counter` counts items. `most_common(k)` returns the top `k`.
-- `defaultdict(list)` creates an empty list for a missing key.
-
-## Standard library
-
-### deque
-
-A double-ended queue, with constant-time adds and removes at both ends. The standard choice for first-in, first-out queues.
+#### Using `deque` (preferred)
 
 ```python
 from collections import deque
 
-queue = deque([1, 2, 3])
+queue = deque()
+queue.append("A")
+queue.append("B")
+queue.append("C")
 
-queue.append(4)          # deque([1, 2, 3, 4])
-queue.popleft()          # deque([2, 3, 4])
-
-print(queue[0])          # 2
+first = queue.popleft()
+print(first)   # A
 ```
 
-- **O(1):** `append`, `appendleft`, `pop`, `popleft`
-- **O(n):** `x in queue`
-- `list.pop()` removes the last item (a stack). `popleft()` removes the first (a queue).
+`popleft()` is O(1). Use `deque` whenever items leave in the order they arrive.
 
-### heapq
+---
 
-A min-heap: the smallest item is always first. Use it when you repeatedly need the next most urgent item.
+### Priority queue
+
+A priority queue always removes the most important item next.
+
+#### Using `heapq`
+
+`heapq` is a **min-heap**: the smallest item comes out first.
 
 ```python
 import heapq
 
 heap = []
-heapq.heappush(heap, 3)
-heapq.heappush(heap, 1)
+heapq.heappush(heap, 5)
 heapq.heappush(heap, 2)
+heapq.heappush(heap, 8)
 
-print(heap[0])               # 1, peek at the smallest
-print(heapq.heappop(heap))   # 1
 print(heapq.heappop(heap))   # 2
+print(heapq.heappop(heap))   # 5
 ```
 
-- **O(1):** `heap[0]`
-- **O(log n):** `heappush`, `heappop`
-- Highest first: push `-priority`. Stable ties: push `(-priority, counter, item)`.
+For highest priority first, push the negative: `heapq.heappush(heap, -priority)`.
 
-### dataclass
+#### Ties: keep insertion order
 
-A class for holding data. Python generates `__init__`, `__repr__` and `__eq__` for you.
+Add a counter as the second value. Tuples compare left to right, so equal priorities fall back to the counter.
+
+```python
+import heapq
+import itertools
+
+counter = itertools.count()
+heap = []
+heapq.heappush(heap, (-5, next(counter), "T1"))
+heapq.heappush(heap, (-5, next(counter), "T2"))
+
+print(heapq.heappop(heap))   # (-5, 0, 'T1')
+```
+
+`heappush` and `heappop` are O(log n). `heap[0]` peeks at the next item in O(1).
+
+---
+
+### Group items: `dict` and `defaultdict`
+
+A dictionary maps keys to values.
+
+```python
+users = {"u1": "Alice", "u2": "Ben"}
+print(users["u1"])   # Alice
+```
+
+#### Using a normal dictionary
+
+```python
+names = ["Ana", "Ben", "Alex"]
+groups = {}
+
+for name in names:
+    letter = name[0]
+    if letter not in groups:
+        groups[letter] = []
+    groups[letter].append(name)
+
+print(groups)   # {'A': ['Ana', 'Alex'], 'B': ['Ben']}
+```
+
+#### Using `defaultdict(list)`: less repetitive
+
+```python
+from collections import defaultdict
+
+names = ["Ana", "Ben", "Alex"]
+groups = defaultdict(list)
+
+for name in names:
+    groups[name[0]].append(name)
+
+print(dict(groups))   # {'A': ['Ana', 'Alex'], 'B': ['Ben']}
+```
+
+`defaultdict(list)` creates an empty list the first time a key is used. Lookups and inserts are O(1) on average.
+
+---
+
+### Count items: `Counter`
+
+```python
+from collections import Counter
+
+votes = ["A", "B", "A", "C", "A", "B"]
+counts = Counter(votes)
+
+print(counts)                  # Counter({'A': 3, 'B': 2, 'C': 1})
+print(counts.most_common(1))   # [('A', 3)]
+
+item, count = counts.most_common(1)[0]
+print(item, count)             # A 3
+```
+
+`most_common(1)` returns a **list of tuples**, so use `[0]` to get the item and its count.
+
+---
+
+### Detect duplicates: `set`
+
+A set stores unique values.
+
+```python
+numbers = {1, 2, 3}
+numbers.add(2)
+print(numbers)   # {1, 2, 3}
+```
+
+A common interview pattern: remember what you've already seen.
+
+```python
+numbers = [4, 2, 7, 2, 9]
+seen = set()
+
+for n in numbers:
+    if n in seen:
+        print("Duplicate:", n)   # Duplicate: 2
+    seen.add(n)
+```
+
+`in` on a set is O(1) on average, so the loop is O(n). With a list it would be O(n²).
+
+---
+
+### Keys must be hashable
+
+Dictionary keys and set items must be hashable.
+
+- **Hashable:** `str`, `int`, `float`, `bool`, `tuple`
+- **Not hashable:** `list`, `dict`, `set`
+
+```python
+grid = {(1, 2): "robot"}   # works
+grid = {[1, 2]: "robot"}   # TypeError: unhashable type: 'list'
+```
+
+Use a tuple when the key is a coordinate.
+
+---
+
+### Data objects: `dataclass`
+
+A dataclass writes `__init__`, `__repr__` and `__eq__` for you.
+
+#### Without a dataclass
+
+```python
+class Task:
+    def __init__(self, id, priority):
+        self.id = id
+        self.priority = priority
+```
+
+#### With a dataclass
+
+```python
+from dataclasses import dataclass
+
+@dataclass
+class Task:
+    id: str
+    priority: int
+
+task = Task("T1", 5)
+print(task)   # Task(id='T1', priority=5)
+```
+
+#### List fields: `default_factory`
+
+Never write `tags: list = []`. Use `field(default_factory=list)` so each task gets its own list:
 
 ```python
 from dataclasses import dataclass, field
@@ -201,19 +257,27 @@ from dataclasses import dataclass, field
 @dataclass
 class Task:
     id: str
-    priority: int = 1
-    tags: list = field(default_factory=list)
+    priority: int
+    tags: list[str] = field(default_factory=list)
 
-task = Task("T1", 5)
+t1 = Task("T1", 5)
+t2 = Task("T2", 3)
+t1.tags.append("urgent")
 
-print(task)                    # Task(id='T1', priority=5, tags=[])
-print(task == Task("T1", 5))   # True
+print(t1.tags)   # ['urgent']
+print(t2.tags)   # []
 ```
 
-- Simple defaults work as usual: `priority: int = 1`.
-- List defaults need `field(default_factory=list)`, never `= []`.
+---
+
+## Watch out
+
+- `sort()` returns `None`. Use `sorted()` when you need the result.
+- Never use `[]` or `{}` as a default argument. Use `None` and create it inside.
 
 ## Exercises
+
+For every exercise, say out loud **which structure** you picked, **why**, and its **Big-O**.
 
 ### Quiz
 
@@ -550,6 +614,54 @@ print(top_k(["pick", "drop", "pick", "move", "drop", "pick"], 2))
 @@ hint
 `most_common(k)` returns `[(word, count), ...]`. Unpack it with a list comprehension.
 @@@
+title: Balanced brackets
+kind: build
+time: 10 min
+@@ prompt
+Return `True` if every bracket in the string is closed in the right order. Brackets are `()`, `[]` and `{}`; ignore any other characters.
+@@ starter
+def is_balanced(text):
+    pass
+
+
+print(is_balanced("move(a[0], {x: 1})"))   # True
+print(is_balanced("(]"))                   # False
+@@ tests
+def test_balanced():
+    assert is_balanced("move(a[0], {x: 1})") is True
+
+def test_wrong_order():
+    assert is_balanced("([)]") is False
+
+def test_mismatched_pair():
+    assert is_balanced("(]") is False
+
+def test_unclosed():
+    assert is_balanced("((") is False
+
+def test_extra_closing():
+    assert is_balanced("())") is False
+
+def test_empty():
+    assert is_balanced("") is True
+@@ solution
+def is_balanced(text):
+    pairs = {")": "(", "]": "[", "}": "{"}
+    stack = []
+    for ch in text:
+        if ch in "([{":
+            stack.append(ch)
+        elif ch in pairs:
+            if not stack or stack.pop() != pairs[ch]:
+                return False
+    return not stack
+
+
+print(is_balanced("move(a[0], {x: 1})"))
+print(is_balanced("(]"))
+@@ hint
+Push every opening bracket onto a stack. On a closing bracket, `pop()` and check it matches. At the end, the stack must be empty.
+@@@
 title: Round-robin robots
 kind: build
 time: 8 min
@@ -809,11 +921,3 @@ print(shortest_path(floor, (0, 0), (0, 3)))
 @@ hint
 Put `(position, steps)` in the deque. Pop from the left, and for each of the 4 neighbours that is inside the grid, free, and not visited: mark it visited and append it with `steps + 1`.
 ```
-
-## Recap
-
-- `list` is fast at the end, slow at the front and slow to search.
-- `set` and `dict` give O(1) add, remove and search.
-- `deque` for queues, `heapq` (with `-priority`) for "most urgent first".
-- `Counter` for counting, `defaultdict(list)` for grouping.
-- `dataclass` for data objects, with `field(default_factory=list)` for list defaults.

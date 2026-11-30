@@ -6,7 +6,7 @@ The right data structure is often most of the solution.
 
 | Structure | Use for | Fast | Slow |
 |---|---|---|---|
-| `list` | Ordered items | O(1) `append`, `pop()` | O(n) `in`, `pop(0)`, `insert(0, x)` |
+| `list` | Ordered items | O(1) `l[i]`, `append`, `pop()` | O(n) `in`, `pop(0)`, `insert(0, x)` |
 | `set` | Unique items | O(1) `add`, `remove`, `in` | — |
 | `dict` | Lookup by key | O(1) `d[k]`, `d[k] = v`, `in` | — |
 | `deque` | Queue | O(1) `append`, `popleft` | O(n) `in` |

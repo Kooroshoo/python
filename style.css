@@ -127,19 +127,6 @@ td:first-child { white-space: nowrap; }
 .content li.task-item { list-style: none; margin-left: -1.4rem; }
 .content li.task-item input { width: 1.05rem; height: 1.05rem; margin-right: .55rem; vertical-align: -2px; accent-color: var(--green); cursor: pointer; }
 
-/* "Covered" pill (as in screenshot) */
-.cov-pill {
-    display: inline-flex; align-items: center;
-    margin: -.1rem 0 .6rem;
-    padding: .12rem .7rem;
-    border-radius: 999px; border: 1px solid var(--line-strong);
-    background: transparent; color: var(--faint);
-    font-size: .8rem; font-weight: 600;
-    transition: background .15s, color .15s;
-}
-.cov-pill:hover { color: var(--text); border-color: #bdbdbd; }
-.cov-pill.on { background: var(--green-bg); border-color: var(--green-bg); color: var(--green); }
-
 /* ---------- Code card ---------- */
 .code-wrap { margin: 1.2rem 0; }
 .code-card {

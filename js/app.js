@@ -14,7 +14,6 @@ const PAGES = [
     { slug: 'cheatsheet', file: 'content/cheatsheet.md', nav: 'Python cheat sheet', ref: true },
 ];
 const DAYS = PAGES.filter(p => p.day);
-const NON_TOPIC_H2 = /exercise|practice|quiz|mock|checklist|self-score|recap|next/i;
 const RUN_TIMEOUT_MS = 10000;
 
 /* ---------- Small helpers ---------- */
@@ -76,7 +75,8 @@ const markDone = (key, done) => { Store.set(`done:${key}`, done ? 1 : null); ren
 const isDone = key => !!Store.get(`done:${key}`);
 function progressOf(slug) {
     const total = Store.get(`total:${slug}`, 0);
-    const done = Object.keys(Store.data).filter(k => k.startsWith(`done:${slug}:`)).length;
+    // Old "Mark as covered" entries (":cov:") no longer count toward progress.
+    const done = Object.keys(Store.data).filter(k => k.startsWith(`done:${slug}:`) && !k.includes(':cov:')).length;
     return { done: Math.min(done, total), total, pct: total ? Math.round(100 * Math.min(done, total) / total) : 0 };
 }
 
@@ -887,7 +887,6 @@ async function renderPage(page) {
     // CodeMirror can't measure while detached, so refresh editors once they're in the page.
     content.querySelectorAll('.CodeMirror').forEach(el => el.CodeMirror.refresh());
 
-    if (page.day) addCoveredPills(ctx);
     content.querySelectorAll('li > input[type=checkbox]').forEach((box, i) => {
         const key = `chk:${ctx.slug}:${i}`;
         box.disabled = false;
@@ -906,26 +905,6 @@ async function renderPage(page) {
     renderPager(page);
     renderNav();
     if (page.day) setTimeout(() => Py.boot(), 1500);
-}
-
-function addCoveredPills(ctx) {
-    let h2 = '';
-    [...content.children].forEach(el => {
-        if (el.tagName === 'H2') h2 = el.textContent;
-        if (el.tagName !== 'H3' || NON_TOPIC_H2.test(h2)) return;
-        ctx.total++;
-        const key = `${ctx.slug}:cov:${el.id}`;
-        const pill = h('button', 'cov-pill');
-        pill.type = 'button';
-        const paint = () => {
-            const on = isDone(key);
-            pill.classList.toggle('on', on);
-            pill.innerHTML = on ? 'Covered' : 'Mark as covered';
-        };
-        pill.onclick = () => { markDone(key, !isDone(key)); paint(); };
-        paint();
-        el.after(pill);
-    });
 }
 
 function hydrateHome() {

@@ -12,8 +12,8 @@ Most interview code is a handful of small classes. Learn to write them cleanly, 
 | Abstraction | Requiring methods in subclasses | `ABC`, `@abstractmethod` |
 | Polymorphism | Same call, different behaviour | `robot.speed()` on any robot type |
 | Composition | Reusing parts ("has-a") | `self.battery = Battery()` |
-| Dunder methods | Printing, comparing, sorting | `__repr__`, `__eq__`, `__lt__` |
-| Classmethod | Alternative constructors | `@classmethod`, `cls` |
+| Dunder methods | Methods Python calls for you | `__init__`, `__repr__`, `__eq__` |
+| Class and static methods | Methods that belong to the class | `@classmethod`, `@staticmethod` |
 
 **Not needed:** metaclasses, `__slots__`, multiple inheritance and descriptors.
 
@@ -206,11 +206,11 @@ Prefer composition when you only want to reuse behaviour. Parts are easy to swap
 
 ---
 
-### Dunder methods: print, compare, sort
+### Dunder methods: methods Python calls for you
 
-Special "double underscore" methods hook your class into Python's built-in syntax.
+Dunder methods run automatically when you use Python's built-in syntax.
 
-#### Using `__repr__`, `__eq__`, `__lt__`
+#### Using `__init__`, `__repr__`, `__eq__`
 
 ```python
 class Task:
@@ -224,39 +224,42 @@ class Task:
     def __eq__(self, other):
         return self.id == other.id
 
-    def __lt__(self, other):
-        return self.priority < other.priority
+task = Task("T1", 5)
 
-tasks = [Task("T1", 5), Task("T2", 1)]
-print(sorted(tasks))                    # [Task('T2', 1), Task('T1', 5)]
-print(Task("T1", 5) == Task("T1", 9))   # True
+print(task)                    # Task('T1', 5)
+print(task == Task("T1", 9))   # True
 ```
 
-`__repr__` controls printing, `__eq__` controls `==`, and `__lt__` lets `sorted()`, `min()` and `max()` compare objects.
+`__repr__` controls what `print` shows. `__eq__` controls what `==` compares. Without them, you'd get `<Task object at 0x...>` and `False`.
 
 ---
 
-### Classmethod: alternative constructors
+### Class and static methods: methods without `self`
 
-A classmethod builds an object from a different input, like a dict or a string.
+Most methods work on one object. Class and static methods belong to the class itself.
 
-#### Using `@classmethod`
+#### Using `@classmethod` and `@staticmethod`
 
 ```python
 class Robot:
-    def __init__(self, robot_id, battery):
+    def __init__(self, robot_id):
         self.id = robot_id
-        self.battery = battery
 
     @classmethod
     def from_dict(cls, data):
-        return cls(data["id"], data["battery"])
+        return cls(data["id"])
 
-r = Robot.from_dict({"id": "R1", "battery": 80})
-print(r.id, r.battery)   # R1 80
+    @staticmethod
+    def is_valid_id(robot_id):
+        return robot_id.startswith("R")
+
+r = Robot.from_dict({"id": "R1"})
+
+print(r.id)                      # R1
+print(Robot.is_valid_id("X9"))   # False
 ```
 
-`cls` is the class itself, so `cls(...)` calls the normal `__init__`.
+A classmethod creates objects, like a second constructor. A staticmethod is a helper function.
 
 ## Exercises
 

@@ -6,13 +6,13 @@ Interviewers rarely name a pattern. They ask how you'd make code extensible or t
 
 | Pattern | Use for | Syntax |
 |---|---|---|
-| Strategy | Swapping behaviour without `if/elif` | Pass a function: `travel_time(10, fly)` |
-| Factory | Creating the right object by name | `factory.create(kind)` |
-| Dependency injection | Making code easy to swap and test | `TaskService(db)` |
-| Decorator | Adding behaviour around a function | `@log` |
-| Observer | Notifying many objects | `subscribe(observer)` |
-| Adapter | Making an interface fit | A wrapper class |
-| Singleton | One shared instance | A module-level object |
+| Strategy | Swap behaviour without `if/elif` | `travel_time(10, fly)` |
+| Factory | One place creates objects | `factory.create("drone")` |
+| Dependency injection | Pass dependencies in | `TaskService(Database())` |
+| Decorator | Add behaviour around a function | `@log` |
+| Observer | Notify subscribers | `manager.subscribe(Email())` |
+| Adapter | Make an interface fit | `RobotAdapter(VendorRobot())` |
+| Singleton | One shared instance | `__new__` returns `_instance` |
 
 **Not needed:** Command, Facade, Builder and the full State pattern.
 

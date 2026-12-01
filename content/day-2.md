@@ -808,12 +808,7 @@ title: Fix the robot fleet
 kind: fix
 time: 15 min
 @@ prompt
-This code has **four** OOP bugs. The intended behaviour:
-
-- Setting `robot.battery` stores the new value.
-- A `Drone` has an `id` like any robot.
-- Two `Fleet()` objects never share robots.
-- `fastest()` returns the robot with the highest `speed()`.
+A fleet tracks robots, and `fastest()` returns the robot with the highest `speed()`. The code has **four** OOP bugs.
 
 Read it all first, name each bug out loud, then fix them one at a time.
 @@ starter
@@ -932,6 +927,11 @@ fleet = Fleet()
 fleet.add(Robot("R1"))
 fleet.add(Boat("B1"))
 print(fleet.fastest().id)
+@@ followup
+<details><summary>How could you stop a typo like <code>sped</code> from ever reaching production?</summary>
+
+Make `Robot` an abstract class with an abstract `speed()` method. Then `Boat("B1")` raises `TypeError` straight away, instead of silently using the parent's speed.
+</details>
 @@ notes
 The four bugs: the setter writes `self.battery` instead of `self._battery` (`RecursionError`); `Drone` never calls `super().__init__()`, so it has no `id`; `robots=[]` is one list shared by every fleet; and `Boat` misspells `speed`, so it silently uses `Robot`'s `1.0`.
 ```

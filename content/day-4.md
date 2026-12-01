@@ -17,7 +17,8 @@ Fill in these two classes in `models.py`.
 Then start `TaskManager` in `manager.py`. It keeps track of robots and tasks with `add_robot`, `add_task` and `get_robot`, which returns `None` for an unknown id.
 @@ hint
 - `@dataclass` writes `__init__` and a readable `print()` for you. Give `task` a default of `None`.
-- Keep robots in a dict keyed by id, and tasks in a list for now. `dict.get` returns `None` for a missing key.
+- Keep robots in a dict keyed by id. `dict.get` returns `None` for a missing key.
+- Tasks go out oldest first, so keep them in a FIFO queue: a `deque` from `collections`.
 @@ solution
 # --- models
 from dataclasses import dataclass
@@ -42,10 +43,13 @@ class Task:
 
 
 # --- manager
+from collections import deque
+
+
 class TaskManager:
     def __init__(self):
         self.robots = {}
-        self.tasks = []
+        self.tasks = deque()
 
     def add_robot(self, robot):
         self.robots[robot.id] = robot
@@ -77,7 +81,8 @@ print(manager.assign_next())    # ('R1', 'T1')
 print(manager.assign_next())    # ('R2', 'T2')
 @@ hint
 - A robot is idle when its `task` is `None`.
-- Check there's a task **and** an idle robot before taking the task off the list.
+- `popleft()` takes the oldest task off the `deque`.
+- Check there's a task **and** an idle robot before taking the task off the queue.
 @@ solution
 # --- models
 from dataclasses import dataclass
@@ -102,10 +107,13 @@ class Task:
 
 
 # --- manager
+from collections import deque
+
+
 class TaskManager:
     def __init__(self):
         self.robots = {}
-        self.tasks = []
+        self.tasks = deque()
 
     def add_robot(self, robot):
         self.robots[robot.id] = robot
@@ -120,7 +128,7 @@ class TaskManager:
         idle = [r for r in self.robots.values() if r.task is None]
         if not idle or not self.tasks:
             return None
-        task = self.tasks.pop(0)
+        task = self.tasks.popleft()
         robot = idle[0]
         robot.task = task.id
         return robot.id, task.id
@@ -136,7 +144,7 @@ manager.add_task(Task("T2", 9, (8, 8)))
 print(manager.assign_next())    # ('R1', 'T1')
 print(manager.assign_next())    # ('R2', 'T2')
 @@ stage Prioritise urgent tasks
-Urgent tasks are waiting behind routine ones. Change `assign_next()` so the highest-priority task goes first. Tasks with the same priority keep their order.
+Right now tasks go out in the order they were added, so an urgent task can wait behind routine ones. Change `assign_next()` so the task with the highest `priority` goes out first. Tasks with the same priority still go out in the order they were added.
 @@ main
 manager = TaskManager()
 manager.add_robot(Robot("R1", (0, 0)))
@@ -147,7 +155,7 @@ manager.add_task(Task("T2", 9, (8, 8)))
 print(manager.assign_next())    # ('R1', 'T2')
 print(manager.assign_next())    # ('R2', 'T1')
 @@ hint
-- Replace the list with a heap (`heapq`). It pops the smallest item first, so store the priority as a negative number.
+- Replace the `deque` with a heap (`heapq`). It pops the smallest item first, so store the priority as a negative number.
 - Push a tuple with a counter from `itertools.count()` after the priority. When priorities tie, the counter keeps the order they were added.
 @@ solution
 # --- models
@@ -212,7 +220,7 @@ manager.add_task(Task("T2", 9, (8, 8)))
 print(manager.assign_next())    # ('R1', 'T2')
 print(manager.assign_next())    # ('R2', 'T1')
 @@ stage Send the closest robot
-Robots are crossing the warehouse while another idle robot is closer. Change `assign_next()` to pick the closest idle robot.
+Right now the first idle robot gets the task, even when another idle robot is much closer. Change `assign_next()` so the task goes to the idle robot closest to the task's `location`.
 @@ main
 manager = TaskManager()
 manager.add_robot(Robot("R1", (0, 0)))

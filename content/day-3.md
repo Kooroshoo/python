@@ -818,11 +818,11 @@ def retry(func):
 @@@
 title: Task notifications
 kind: build
-time: 10 min
+time: 8 min
 @@ prompt
-When a task is completed, `TaskManager` emails the team and updates the dashboard. Now metrics needs to know as well, and more listeners will follow.
+When a task is completed, `TaskManager` notifies email and the dashboard directly, so every new listener means editing `TaskManager`.
 
-Refactor `TaskManager` so it **never needs editing** for a new listener: listeners call `subscribe(observer)`, and `complete(task)` calls `update(task)` on each one, in order. Then add a `Metrics` observer whose `count` tracks completed tasks.
+Refactor it so listeners can `subscribe(observer)`, and `complete(task)` calls `update(task)` on each one.
 @@ starter
 class Email:
     def update(self, task):
@@ -845,11 +845,9 @@ class TaskManager:
 
 
 manager = TaskManager()
-metrics = Metrics()
 manager.subscribe(Email())
-manager.subscribe(metrics)
-manager.complete("T1")   # email: T1
-print(metrics.count)     # 1
+manager.subscribe(Dashboard())
+manager.complete("T1")   # email: T1, then dashboard: T1
 @@ tests
 class Recorder:
     def __init__(self, name, seen):
@@ -866,12 +864,12 @@ def test_observers_notified_in_order():
     manager.complete("T1")
     assert seen == [("a", "T1"), ("b", "T1")]
 
-def test_metrics_counts_completed_tasks():
-    manager, metrics = TaskManager(), Metrics()
-    manager.subscribe(metrics)
+def test_new_observers_plug_in():
+    manager, seen = TaskManager(), []
+    manager.subscribe(Recorder("metrics", seen))
     manager.complete("T1")
     manager.complete("T2")
-    assert metrics.count == 2
+    assert seen == [("metrics", "T1"), ("metrics", "T2")]
 
 def test_no_observers_is_fine():
     TaskManager().complete("T1")
@@ -892,14 +890,6 @@ class Dashboard:
         print("dashboard:", task)
 
 
-class Metrics:
-    def __init__(self):
-        self.count = 0
-
-    def update(self, task):
-        self.count += 1
-
-
 class TaskManager:
     def __init__(self):
         self.observers = []
@@ -913,11 +903,9 @@ class TaskManager:
 
 
 manager = TaskManager()
-metrics = Metrics()
 manager.subscribe(Email())
-manager.subscribe(metrics)
+manager.subscribe(Dashboard())
 manager.complete("T1")
-print(metrics.count)
 @@ hint
 Replace the hard-coded `email` and `dashboard` with a list of observers created in `__init__`. `complete()` loops over it and calls `observer.update(task)`.
 @@@

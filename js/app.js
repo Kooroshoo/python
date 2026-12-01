@@ -335,6 +335,25 @@ class CodeBox {
         }
         return this.cm ? this.cm.getValue() : this.code;
     }
+    // Like getCode(), but keeps the "# --- name" dividers so the tabs survive a save and reload.
+    getSource() {
+        if (!this.fileNames) return this.getCode();
+        if (this.cm) this.fileContent[this.activeName] = this.cm.getValue();
+        return this.fileNames.map(n => {
+            const lines = this.fileContent[n].split('\n');
+            let cut = this.importLineCounts[n] || 0;
+            if (cut) while (cut < lines.length && lines[cut].trim() === '') cut++;
+            return `# --- ${n.replace(/\.py$/, '')}\n` + lines.slice(cut).join('\n').replace(/\s+$/, '');
+        }).join('\n\n\n');
+    }
+    // Replace the entry-point file (the last one) and show it.
+    setMainFile(text) {
+        const src = this.getSource();
+        const sections = detectSections(src);
+        if (!sections.length) return;
+        const lines = src.split('\n');
+        this.setCode(lines.slice(0, sections[sections.length - 1].startLine + 1).join('\n') + '\n' + text);
+    }
     // "line 46" in the combined script -> "scheduler.py, line 21" as shown in the tab.
     mapLines(text) {
         if (!text || !this.lineMap) return text;
@@ -409,13 +428,13 @@ const md = new marked.Marked({
 });
 const plainMd = new marked.Marked({ gfm: true });
 
-function renderPlain(text) {
+function renderPlain(text, opts = {}) {
     const div = h('div', 'md', plainMd.parse(text));
     div.querySelectorAll('pre > code').forEach(code => {
         const lang = (code.className.match(/language-(\w+)/) || [])[1];
         const box = lang === 'python' || lang === 'py'
-            ? new CodeBox(code.textContent.replace(/\n$/, ''), { runnable: !code.textContent.includes('>>>') }).el
-            : staticBlock(code.textContent.replace(/\n$/, ''), lang || 'Text');
+            ? new CodeBox(code.textContent.replace(/\n$/, ''), { runnable: opts.runnable !== false && !code.textContent.includes('>>>') }).el
+            : staticBlock(code.textContent.replace(/\n$/, ''), lang === 'output' ? 'Output' : (lang || 'Text'));
         code.parentElement.replaceWith(box);
     });
     return div;
@@ -657,11 +676,25 @@ function buildDrill(text, ctx) {
 
 /* ---------- Exercise ---------- */
 function parseExercise(text) {
-    const spec = { sections: {} };
+    const spec = { sections: {}, stages: [] };
     let section = null;
+    let stageTarget = null;
     for (const line of text.split('\n')) {
+        // "@@ stage Title" starts a requirement that unlocks after the previous stage passes.
+        // An "@@ hint", "@@ main" or "@@ solution" right after a stage belongs to that stage;
+        // "main" replaces main.py when the stage unlocks.
+        const st = line.match(/^@@\s*stage\s+(.+)$/);
+        if (st) {
+            spec.stages.push({ title: st[1].trim(), lines: [], hint: [], main: [], solution: [] });
+            section = null;
+            stageTarget = 'lines';
+            continue;
+        }
         const m = line.match(/^@@\s*(\w+)\s*$/);
-        if (m) { section = m[1].toLowerCase(); spec.sections[section] = []; continue; }
+        const sub = m && m[1].toLowerCase();
+        if (stageTarget && ['hint', 'main', 'solution'].includes(sub)) { stageTarget = sub; continue; }
+        if (m) { section = m[1].toLowerCase(); spec.sections[section] = []; stageTarget = null; continue; }
+        if (stageTarget) { spec.stages[spec.stages.length - 1][stageTarget].push(line); continue; }
         if (section) spec.sections[section].push(line);
         else {
             const kv = line.match(/^(\w+):\s*(.*)$/);
@@ -669,6 +702,13 @@ function parseExercise(text) {
         }
     }
     for (const k in spec.sections) spec.sections[k] = spec.sections[k].join('\n').replace(/^\s*\n/, '').replace(/\s+$/, '');
+    spec.stages.forEach(st => {
+        st.text = st.lines.join('\n').trim();
+        st.hint = st.hint.join('\n').trim();
+        st.main = st.main.join('\n').replace(/^\s*\n/, '').replace(/\s+$/, '');
+        st.solution = st.solution.join('\n').replace(/^\s*\n/, '').replace(/\s+$/, '');
+        delete st.lines;
+    });
     return spec;
 }
 
@@ -701,7 +741,7 @@ function buildTimer(minutes, key) {
     return bar;
 }
 
-function renderTestResults(fb, res) {
+function renderTestResults(fb, res, okTitle) {
     fb.hidden = false;
     fb.innerHTML = '';
     if (res.error) {
@@ -714,11 +754,25 @@ function renderTestResults(fb, res) {
     const ok = tests.length > 0 && passed === tests.length;
     fb.className = 'feedback ' + (ok ? 'good' : 'bad');
     fb.append(h('p', 'fb-title', ok
-        ? 'Exactly right! ✅ Your code is correct.'
+        ? (okTitle || 'Exactly right! ✅ Your code is correct.')
         : `${passed} of ${tests.length} checks passed. Keep going!`));
+    // Tests named test_1_..., test_2_... belong to numbered stages.
+    const numbered = tests.length > 0 && tests.every(t => /^\d+\s/.test(t.name));
+    const stages = new Map();
+    if (numbered) {
+        tests.forEach(t => {
+            const n = t.name.match(/^\d+/)[0];
+            stages.set(n, (stages.get(n) ?? true) && t.passed);
+        });
+    }
+    if (stages.size > 1) {
+        fb.append(h('p', 'step-summary', [...stages]
+            .map(([n, ok]) => `Stage ${n} ${ok ? '✓' : '✗'}`).join(' · ')));
+    }
     const list = h('ul', 'test-list');
     tests.forEach(t => {
-        const li = h('li', t.passed ? 'pass' : 'fail', `<span class="t-mark">${t.passed ? '✓' : '✗'}</span><span>${esc(t.name)}</span>`);
+        const name = numbered ? t.name.replace(/^(\d+)\s+/, 'Stage $1: ') : t.name;
+        const li = h('li', t.passed ? 'pass' : 'fail', `<span class="t-mark">${t.passed ? '✓' : '✗'}</span><span>${esc(name)}</span>`);
         if (!t.passed && t.message) li.append(preText(t.message, 'err'));
         list.append(li);
     });
@@ -748,6 +802,30 @@ function buildExercise(text, ctx) {
     el.append(head, h('h3', 'ex-title', esc(spec.title || 'Exercise')));
     if (s.prompt) el.append(renderPlain(s.prompt));
 
+    // Staged exercises reveal one requirement at a time; checks for later stages stay hidden.
+    const stages = spec.stages;
+    const stageKey = `stage:${key}`;
+    const firstStage = () => (isDone(key) ? stages.length : 1);
+    let unlocked = Math.min(Math.max(Number(Store.get(stageKey, 0)) || firstStage(), 1), stages.length);
+    const stageWrap = h('div', 'ex-stages');
+    const stageEls = [];
+    const paintStages = () => {
+        stageWrap.innerHTML = '';
+        stageEls.length = 0;
+        stages.slice(0, unlocked).forEach((st, i) => {
+            const done = i < unlocked - 1 || isDone(key);
+            const block = h('div', 'ex-stage' + (done ? ' done' : ''));
+            block.append(
+                h('h4', 'ex-stage-title', `Stage ${i + 1}: ${esc(st.title)}${done ? ' <span class="ex-stage-done">✓</span>' : ''}`),
+                renderPlain(st.text, { runnable: false }),
+            );
+            stageWrap.append(block);
+            stageEls.push(block);
+        });
+    };
+    if (stages.length) { paintStages(); el.append(stageWrap); }
+    const stageOf = t => Number((t.name.match(/^(\d+)\s/) || [])[1]) || 0;
+
     const hasTests = !!s.tests;
     const checkBtn = h('button', 'icon-btn labeled check-btn', ICON.tick + '<span>Check</span>');
     checkBtn.type = 'button';
@@ -763,19 +841,42 @@ function buildExercise(text, ctx) {
         box.showOutput(res, { hideEmpty: true, skipError: true });
         res.error = box.mapLines(res.error);
         (res.tests || []).forEach(t => { t.message = box.mapLines(t.message); });
-        const ok = renderTestResults(feedback, res);
-        if (ok) { markDone(key, true); paintStatus(); }
+        let okTitle = null;
+        let finished = true;
+        let next = null;
+        if (stages.length && !res.error) {
+            res.tests = (res.tests || []).filter(t => stageOf(t) <= unlocked);
+            const stageOk = res.tests.length > 0 && res.tests.every(t => t.passed);
+            if (stageOk && unlocked < stages.length) {
+                unlocked++;
+                const newMain = stages[unlocked - 1].main;
+                okTitle = `Stage ${unlocked - 1} done ✅ Next request: Stage ${unlocked}, above the editor.`
+                    + (newMain ? ' main.py has been updated for it.' : '');
+                Store.set(stageKey, unlocked);
+                paintStages();
+                hideHint();
+                if (newMain) box.setMainFile(newMain);
+                next = stageEls[stageEls.length - 1];
+                finished = false;
+            }
+        }
+        const ok = renderTestResults(feedback, res, okTitle);
+        if (ok && finished) { markDone(key, true); paintStatus(); paintStages(); }
         box.setBusy(false);
-        feedback.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        (next || feedback).scrollIntoView({ behavior: 'smooth', block: next ? 'start' : 'nearest' });
     };
 
     const box = new CodeBox(Store.get(`code:${key}`, starter), {
         live: true, lineNumbers: true, label: spec.file || 'solution.py', className: 'exercise-box',
         buttons: hasTests ? [checkBtn] : [],
-        onChange: code => Store.set(`code:${key}`, code === box.initialCode ? null : code),
+        onChange: () => {
+            const src = box.getSource();
+            Store.set(`code:${key}`, src === box.initialSource ? null : src);
+        },
         onCheck: hasTests ? check : null,
     });
     checkBtn.onclick = check;
+    box.initialSource = box.getSource();
     el.append(box.el, feedback);
 
     const tools = h('div', 'ex-tools');
@@ -784,30 +885,43 @@ function buildExercise(text, ctx) {
         if (box.getCode() !== box.initialCode && !confirm('Replace your code with the starter code?')) return;
         box.setCode(starter);
         Store.set(`code:${key}`, null);
+        if (stages.length) { unlocked = firstStage(); Store.set(stageKey, null); paintStages(); hideHint(); }
         feedback.hidden = true;
         box.out.hidden = true;
     };
     tools.append(resetBtn);
     const extra = h('div', 'ex-extra');
-    if (s.hint) {
+    // Staged exercises show the hint for the current stage only.
+    const currentHint = () => (stages.length ? stages[unlocked - 1].hint : s.hint);
+    let hint = null;
+    let sol = null;
+    let solFor = 0;
+    const hideHint = () => { if (hint) hint.hidden = true; if (sol) sol.hidden = true; };
+    if (s.hint || stages.some(st => st.hint)) {
         const hintBtn = iconBtn('bulb', 'Show a hint', 'Hint');
-        const hint = renderPlain(s.hint);
-        hint.classList.add('hint');
-        hint.hidden = true;
-        hintBtn.onclick = () => { hint.hidden = !hint.hidden; };
+        hintBtn.onclick = () => {
+            if (hint && !hint.hidden) { hint.hidden = true; return; }
+            const fresh = renderPlain(currentHint() || 'No hint for this stage.');
+            fresh.classList.add('hint');
+            if (hint) hint.replaceWith(fresh); else extra.prepend(fresh);
+            hint = fresh;
+        };
         tools.append(hintBtn);
-        extra.append(hint);
     }
     if (s.solution) {
         const solBtn = iconBtn('eye', 'Show the reference solution', 'Solution');
-        let sol;
         solBtn.onclick = () => {
-            if (sol) { sol.hidden = !sol.hidden; return; }
+            const n = stages.length ? unlocked : 0;
+            const code = (n && stages[n - 1].solution) || s.solution;
+            if (sol && !sol.hidden) { sol.hidden = true; return; }
+            if (sol && solFor === n) { sol.hidden = false; return; }
             if (!isDone(key) && !confirm('Give it a real try first: interviews reward the attempt. Show the solution anyway?')) return;
-            sol = h('div', 'solution');
-            sol.append(h('div', 'solution-label', 'Reference solution'), new CodeBox(s.solution, { label: 'Python' }).el);
-            if (s.notes) sol.append(renderPlain(s.notes));
-            extra.append(sol);
+            const fresh = h('div', 'solution');
+            fresh.append(h('div', 'solution-label', n ? `Reference solution · Stage ${n}` : 'Reference solution'), new CodeBox(code, { label: 'Python' }).el);
+            if (s.notes) fresh.append(renderPlain(s.notes));
+            if (sol) sol.replaceWith(fresh); else extra.append(fresh);
+            sol = fresh;
+            solFor = n;
         };
         tools.append(solBtn);
     }

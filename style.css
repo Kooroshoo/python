@@ -328,6 +328,16 @@ pre.err { color: var(--red); }
 .feedback.good { background: #f0fdf4; border: 1px solid #bbf7d0; }
 .feedback.bad { background: var(--red-bg); border: 1px solid #fbd5d1; }
 .fb-title { margin: 0 0 .3rem !important; font-weight: 600; }
+.step-summary { margin: 0 0 .4rem !important; font-size: .9em; font-weight: 600; letter-spacing: .01em; }
+.ex-stages { margin: 1.4rem 0 1.6rem; }
+.ex-stage { padding-top: 1.2rem; border-top: 1px solid var(--line); }
+.ex-stage + .ex-stage { margin-top: 1.3rem; }
+.ex-stage.done { color: var(--muted); }
+.exercise .ex-stage-title { margin: 0 0 .75rem; font-size: 1.05rem; }
+.ex-stage-done { color: var(--green); }
+.ex-stage .md > * + * { margin-top: .8rem; }
+.ex-stage .md ul { padding-left: 1.2rem; }
+.ex-stage .md li + li { margin-top: .35rem; }
 .test-list { list-style: none; padding: 0 !important; margin: .4rem 0 0; }
 .test-list li { margin: .25rem 0; font-size: .92rem; display: grid; grid-template-columns: 1.3rem 1fr; }
 .test-list li pre { grid-column: 2; background: rgba(255, 255, 255, .7); padding: .5rem .7rem; border-radius: 10px; margin: .3rem 0 .4rem; }

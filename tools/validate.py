@@ -41,7 +41,25 @@ def check_exercise(where, body):
     if not start["error"] and start["tests"] and all(t["passed"] for t in start["tests"]):
         problems.append("starter already passes every check")
     n = len(sol["tests"] or [])
+    problems += check_stages(body, s["tests"])
     return f"{name} ({n} checks)", problems
+
+
+def check_stages(body, tests):
+    """Each stage's own @@ solution must pass the checks for that stage and earlier ones."""
+    problems = []
+    parts = re.split(r"^@@\s*stage\s+(.+)$", body, flags=re.M)
+    for i in range(1, len(parts) - 1, 2):
+        number, title = (i + 1) // 2, parts[i].strip()
+        stage = parts[i + 1].split("\n@@ starter", 1)[0]
+        sol = sections(stage).get("solution")
+        if not sol:
+            continue
+        res = json.loads(harness.run(sol, tests))
+        mine = [t for t in res["tests"] or [] if int((re.match(r"\d+", t["name"]) or [0])[0]) <= number]
+        if res["error"] or not mine or not all(t["passed"] for t in mine):
+            problems.append(f"stage {number} ({title}) solution fails: " + json.dumps(res["error"] or [t for t in mine if not t["passed"]], indent=1))
+    return problems
 
 
 def check_quiz(where, body):

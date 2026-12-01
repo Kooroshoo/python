@@ -454,374 +454,448 @@ print(Robot("R1").describe())
 
 ```drill
 @@ title Code exercises
-title: Bank account with validation
-kind: build
-time: 12 min
-@@ prompt
-Build `Account`:
-
-- `Account(owner, balance=0)`. Raise `ValueError` if the starting balance is negative.
-- `balance` is a **read-only property**: assigning to it must fail.
-- `deposit(amount)` and `withdraw(amount)` raise `ValueError` for amounts ≤ 0. `withdraw` also raises `ValueError` if funds are insufficient.
-- `history` is a list of `("deposit", amount)` / `("withdraw", amount)` tuples, **separate for each account**.
-@@ starter
-class Account:
-    def __init__(self, owner, balance=0):
-        self.owner = owner
-        self.balance = balance
-
-    def deposit(self, amount):
-        pass
-
-    def withdraw(self, amount):
-        pass
-
-
-acc = Account("ana", 100)
-acc.deposit(50)
-acc.withdraw(30)
-print(acc.balance, acc.history)   # 120 [('deposit', 50), ('withdraw', 30)]
-@@ tests
-def test_deposit_and_withdraw():
-    acc = Account("ana", 100)
-    acc.deposit(50)
-    acc.withdraw(30)
-    assert acc.balance == 120
-
-def test_history_is_recorded_in_order():
-    acc = Account("ana")
-    acc.deposit(10)
-    acc.withdraw(4)
-    assert acc.history == [("deposit", 10), ("withdraw", 4)]
-
-def test_history_is_per_account():
-    a, b = Account("a"), Account("b")
-    a.deposit(5)
-    assert b.history == []
-
-def test_balance_is_read_only():
-    acc = Account("ana", 10)
-    with raises(AttributeError):
-        acc.balance = 1_000_000
-
-def test_rejects_non_positive_amounts():
-    acc = Account("ana", 10)
-    with raises(ValueError):
-        acc.deposit(0)
-    with raises(ValueError):
-        acc.withdraw(-5)
-
-def test_rejects_overdraft():
-    acc = Account("ana", 10)
-    with raises(ValueError):
-        acc.withdraw(11)
-    assert acc.balance == 10
-
-def test_rejects_negative_opening_balance():
-    with raises(ValueError):
-        Account("ana", -1)
-@@ solution
-class Account:
-    def __init__(self, owner, balance=0):
-        if balance < 0:
-            raise ValueError("opening balance can't be negative")
-        self.owner = owner
-        self._balance = balance
-        self.history = []
-
-    @property
-    def balance(self):
-        return self._balance
-
-    def deposit(self, amount):
-        if amount <= 0:
-            raise ValueError("amount must be positive")
-        self._balance += amount
-        self.history.append(("deposit", amount))
-
-    def withdraw(self, amount):
-        if amount <= 0:
-            raise ValueError("amount must be positive")
-        if amount > self._balance:
-            raise ValueError("insufficient funds")
-        self._balance -= amount
-        self.history.append(("withdraw", amount))
-
-
-acc = Account("ana", 100)
-acc.deposit(50)
-acc.withdraw(30)
-print(acc.balance, acc.history)
-@@ hint
-Store the real value in `self._balance` and expose it with `@property def balance(self)` and **no setter**. Assigning to a property without a setter raises `AttributeError`.
-@@@
-title: Shapes with an abstract base class
-kind: build
-time: 12 min
-@@ prompt
-Create an abstract `Shape` with an abstract `area()` method, plus two concrete shapes:
-
-- `Rectangle(width, height)`
-- `Circle(radius)`: use `math.pi`
-
-Then write `total_area(shapes)`, which works for **any** shape through polymorphism (no `isinstance` checks). `Shape()` itself must not be instantiable.
-@@ starter
-import math
-from abc import ABC, abstractmethod
-
-
-class Shape:
-    pass
-
-
-def total_area(shapes):
-    pass
-
-
-print(total_area([Rectangle(2, 3), Circle(1)]))   # 9.14159...
-@@ tests
-import math
-
-def test_rectangle_area():
-    assert Rectangle(2, 3).area() == 6
-
-def test_circle_area():
-    assert math.isclose(Circle(2).area(), math.pi * 4)
-
-def test_total_area_is_polymorphic():
-    assert math.isclose(total_area([Rectangle(2, 3), Circle(1)]), 6 + math.pi)
-
-def test_total_area_of_nothing_is_zero():
-    assert total_area([]) == 0
-
-def test_shapes_inherit_from_shape():
-    assert isinstance(Rectangle(1, 1), Shape) and isinstance(Circle(1), Shape)
-
-def test_shape_is_abstract():
-    with raises(TypeError):
-        Shape()
-
-def test_subclass_without_area_is_abstract_too():
-    class Blob(Shape):
-        pass
-    with raises(TypeError):
-        Blob()
-@@ solution
-import math
-from abc import ABC, abstractmethod
-
-
-class Shape(ABC):
-    @abstractmethod
-    def area(self):
-        ...
-
-
-class Rectangle(Shape):
-    def __init__(self, width, height):
-        self.width = width
-        self.height = height
-
-    def area(self):
-        return self.width * self.height
-
-
-class Circle(Shape):
-    def __init__(self, radius):
-        self.radius = radius
-
-    def area(self):
-        return math.pi * self.radius ** 2
-
-
-def total_area(shapes):
-    return sum(shape.area() for shape in shapes)
-
-
-print(total_area([Rectangle(2, 3), Circle(1)]))
-@@@
-title: Vector with dunder methods
-kind: build
-time: 12 min
-@@ prompt
-Make `Vector(x, y)` behave like a built-in type:
-
-- `repr(Vector(1, 2))` → `"Vector(1, 2)"`
-- `v + w` and `v - w` return new vectors
-- `v * 3` scales the vector
-- `v == w` compares coordinates, and vectors can go in a `set`
-- `abs(v)` returns the length (`math.hypot`)
-@@ starter
-import math
-
-
-class Vector:
-    def __init__(self, x, y):
-        self.x = x
-        self.y = y
-
-
-v = Vector(1, 2)
-w = Vector(3, 4)
-print(v + w, v * 3, abs(w))   # Vector(4, 6) Vector(3, 6) 5.0
-@@ tests
-def test_repr():
-    assert repr(Vector(1, 2)) == "Vector(1, 2)"
-
-def test_add_and_sub():
-    assert Vector(1, 2) + Vector(3, 4) == Vector(4, 6)
-    assert Vector(5, 5) - Vector(1, 2) == Vector(4, 3)
-
-def test_scale():
-    assert Vector(1, 2) * 3 == Vector(3, 6)
-
-def test_operators_return_new_objects():
-    v = Vector(1, 1)
-    w = v + Vector(1, 1)
-    assert v == Vector(1, 1) and w is not v
-
-def test_abs_is_length():
-    assert abs(Vector(3, 4)) == 5.0
-
-def test_hashable_and_equal():
-    assert len({Vector(1, 2), Vector(1, 2), Vector(2, 1)}) == 2
-
-def test_comparing_with_other_types_does_not_crash():
-    assert (Vector(1, 2) == (1, 2)) is False
-@@ solution
-import math
-
-
-class Vector:
-    def __init__(self, x, y):
-        self.x = x
-        self.y = y
-
-    def __repr__(self):
-        return f"Vector({self.x}, {self.y})"
-
-    def __add__(self, other):
-        return Vector(self.x + other.x, self.y + other.y)
-
-    def __sub__(self, other):
-        return Vector(self.x - other.x, self.y - other.y)
-
-    def __mul__(self, k):
-        return Vector(self.x * k, self.y * k)
-
-    def __eq__(self, other):
-        if not isinstance(other, Vector):
-            return NotImplemented
-        return (self.x, self.y) == (other.x, other.y)
-
-    def __hash__(self):
-        return hash((self.x, self.y))
-
-    def __abs__(self):
-        return math.hypot(self.x, self.y)
-
-
-v = Vector(1, 2)
-w = Vector(3, 4)
-print(v + w, v * 3, abs(w))
-@@ hint
-Return `NotImplemented` from `__eq__` for non-vectors, and hash the same tuple you compare: `hash((self.x, self.y))`.
-@@@
-title: Alternative constructor with classmethod
+title: Robot battery
 kind: build
 time: 8 min
 @@ prompt
-Robots arrive from a config file as strings like `"R1@3,4"` (id, then `x,y`). Add:
+Build a `Robot` whose battery can be read but not set directly:
 
-- `Robot.from_string(text)`: a `@classmethod` that returns an instance of `cls` (so subclasses get their own type), with `position` as a tuple of floats.
-- `Robot.parse_many(lines)`: returns a dict `{id: robot}` and **skips blank lines**.
+- `battery`: a read-only property, starting at `100`.
+- `use(amount)`: lowers the battery. If there isn't enough charge, prints `"not enough charge"`.
+- `charge()`: sets the battery back to `100`.
 @@ starter
 class Robot:
-    def __init__(self, robot_id, position):
-        self.id = robot_id
-        self.position = position
+    def __init__(self):
+        pass
+
+    def use(self, amount):
+        pass
+
+    def charge(self):
+        pass
 
 
-class Drone(Robot):
-    pass
-
-
-r = Robot.from_string("R1@3,4")
-print(r.id, r.position)   # R1 (3.0, 4.0)
+robot = Robot()
+robot.use(30)
+print(robot.battery)   # 70
 @@ tests
-def test_from_string():
-    r = Robot.from_string("R1@3,4")
-    assert (r.id, r.position) == ("R1", (3.0, 4.0))
+def test_starts_full():
+    assert Robot().battery == 100
 
-def test_from_string_on_subclass_returns_subclass():
-    assert type(Drone.from_string("D1@0,0")) is Drone
+def test_use_lowers_battery():
+    r = Robot()
+    r.use(30)
+    assert r.battery == 70
 
-def test_parse_many_skips_blank_lines():
-    robots = Robot.parse_many(["R1@0,0", "", "  ", "R2@1.5,2"])
-    assert list(robots) == ["R1", "R2"]
-    assert robots["R2"].position == (1.5, 2.0)
+def test_use_too_much_leaves_battery_unchanged():
+    r = Robot()
+    r.use(150)
+    assert r.battery == 100
+
+def test_charge_refills():
+    r = Robot()
+    r.use(60)
+    r.charge()
+    assert r.battery == 100
+
+def test_battery_is_read_only():
+    with raises(AttributeError):
+        Robot().battery = 5
+
+def test_robots_are_independent():
+    a, b = Robot(), Robot()
+    a.use(40)
+    assert b.battery == 100
 @@ solution
 class Robot:
-    def __init__(self, robot_id, position):
+    def __init__(self):
+        self._battery = 100
+
+    @property
+    def battery(self):
+        return self._battery
+
+    def use(self, amount):
+        if amount > self._battery:
+            print("not enough charge")
+            return
+        self._battery -= amount
+
+    def charge(self):
+        self._battery = 100
+
+
+robot = Robot()
+robot.use(30)
+print(robot.battery)
+@@ hint
+Store the value in `self._battery` and expose it with `@property` and **no setter**. Assigning to a property without a setter raises `AttributeError`.
+@@@
+title: Drone subclass
+kind: build
+time: 8 min
+@@ prompt
+`Robot` is given. Write a `Drone` subclass:
+
+- `Drone(robot_id, altitude)` keeps the robot's `id` and adds `altitude`.
+- `start()` returns the robot's message plus the altitude.
+
+`Drone("D1", 30).start()` → `"D1 started at 30m"`.
+@@ starter
+class Robot:
+    def __init__(self, robot_id):
         self.id = robot_id
-        self.position = position
 
-    @classmethod
-    def from_string(cls, text):
-        robot_id, coords = text.strip().split("@")
-        x, y = (float(v) for v in coords.split(","))
-        return cls(robot_id, (x, y))
-
-    @classmethod
-    def parse_many(cls, lines):
-        robots = (cls.from_string(line) for line in lines if line.strip())
-        return {r.id: r for r in robots}
+    def start(self):
+        return f"{self.id} started"
 
 
 class Drone(Robot):
     pass
 
 
-r = Robot.from_string("R1@3,4")
-print(r.id, r.position)
-@@@
-title: Fix the robot fleet
-kind: fix
-time: 15 min
-@@ prompt
-This code has **five** OOP bugs. The intended behaviour:
+drone = Drone("D1", 30)
+print(drone.start())   # D1 started at 30m
+@@ tests
+def test_drone_keeps_id_and_adds_altitude():
+    d = Drone("D1", 30)
+    assert (d.id, d.altitude) == ("D1", 30)
 
-- Each robot has its **own** event log.
-- `Drone` has an `id` and `speed` like any robot, and travels twice as fast.
-- Two `Fleet()` objects never share robots.
-- `fastest()` returns the robot with the **highest** speed, or `None` for an empty fleet.
-- Robots are equal when their IDs match, comparing with a non-robot returns `False` (no crash), and robots can be stored in a `set`.
+def test_start_extends_parent_message():
+    assert Drone("D1", 30).start() == "D1 started at 30m"
 
-Read it all first, name each bug out loud, then fix them one at a time.
-@@ starter
+def test_drone_is_a_robot():
+    assert isinstance(Drone("D1", 30), Robot)
+
+def test_robot_is_unchanged():
+    assert Robot("R1").start() == "R1 started"
+@@ solution
 class Robot:
-    log = []
-
-    def __init__(self, robot_id, speed):
+    def __init__(self, robot_id):
         self.id = robot_id
-        self.speed = speed
 
-    def record(self, event):
-        self.log.append(event)
+    def start(self):
+        return f"{self.id} started"
 
-    def travel_time(self, distance):
-        return distance / self.speed
+
+class Drone(Robot):
+    def __init__(self, robot_id, altitude):
+        super().__init__(robot_id)
+        self.altitude = altitude
+
+    def start(self):
+        return f"{super().start()} at {self.altitude}m"
+
+
+drone = Drone("D1", 30)
+print(drone.start())
+@@ hint
+Call `super().__init__(robot_id)` before setting `altitude`, and reuse the parent's message with `super().start()`.
+@@ followup
+<details><summary>Instead of completely overriding the parent's <code>start()</code>, is there a better way?</summary>
+
+Yes. Reuse the parent's message with `super().start()` and only add the altitude:
+
+~~~python
+def start(self):
+    return f"{super().start()} at {self.altitude}m"
+~~~
+
+Now the message is written in one place. If `Robot.start()` changes, `Drone` gets the new message automatically.
+</details>
+@@@
+title: Robot types
+kind: build
+time: 12 min
+@@ prompt
+Make `Robot` abstract with an abstract `speed()` method. Add `Forklift` (speed `1.5`) and `Drone` (speed `5.0`).
+
+Then write `fastest(robots)`: return the fastest robot, or `None` for an empty list, **without checking types**.
+@@ starter
+from abc import ABC, abstractmethod
+
+
+class Robot:
+    def __init__(self, robot_id):
+        self.id = robot_id
+
+
+def fastest(robots):
+    pass
+
+
+robots = [Forklift("F1"), Drone("D1")]
+print(fastest(robots).id)   # D1
+@@ tests
+def test_speeds():
+    assert Forklift("F1").speed() == 1.5
+    assert Drone("D1").speed() == 5.0
+
+def test_fastest_works_for_any_robot():
+    assert fastest([Forklift("F1"), Drone("D1"), Forklift("F2")]).id == "D1"
+
+def test_fastest_of_empty_list_is_none():
+    assert fastest([]) is None
+
+def test_robot_is_abstract():
+    with raises(TypeError):
+        Robot("R1")
+
+def test_subclass_without_speed_is_abstract_too():
+    class Boat(Robot):
+        pass
+    with raises(TypeError):
+        Boat("B1")
+@@ solution
+from abc import ABC, abstractmethod
+
+
+class Robot(ABC):
+    def __init__(self, robot_id):
+        self.id = robot_id
+
+    @abstractmethod
+    def speed(self):
+        pass
+
+
+class Forklift(Robot):
+    def speed(self):
+        return 1.5
+
+
+class Drone(Robot):
+    def speed(self):
+        return 5.0
+
+
+def fastest(robots):
+    best = None
+    for robot in robots:
+        if best is None or robot.speed() > best.speed():
+            best = robot
+    return best
+
+
+robots = [Forklift("F1"), Drone("D1")]
+print(fastest(robots).id)
+@@ hint
+`Robot(ABC)` with `@abstractmethod` on `speed()`. In `fastest`, just call `robot.speed()` on each robot and keep the best one.
+@@@
+title: Robot with a battery
+kind: build
+time: 10 min
+@@ prompt
+Build a `Battery` and a `Robot` that **has** one:
+
+- `Battery`: `level` starts at `100`; `drain(amount)` lowers it.
+- `Robot(robot_id, battery=None)`: uses the given battery, or a new one.
+- `drive(meters)`: drains `meters * 0.5` from the robot's battery.
+
+Each robot must get its **own** battery.
+@@ starter
+class Battery:
+    pass
+
+
+class Robot:
+    pass
+
+
+robot = Robot("R1")
+robot.drive(40)
+print(robot.battery.level)   # 80.0
+@@ tests
+def test_new_battery_is_full():
+    assert Battery().level == 100
+
+def test_drive_drains_battery():
+    r = Robot("R1")
+    r.drive(40)
+    assert r.battery.level == 80
+
+def test_each_robot_has_its_own_battery():
+    a, b = Robot("A"), Robot("B")
+    a.drive(40)
+    assert b.battery.level == 100
+
+def test_uses_the_given_battery():
+    battery = Battery()
+    r = Robot("R1", battery)
+    r.drive(10)
+    assert r.battery is battery and battery.level == 95
+@@ solution
+class Battery:
+    def __init__(self):
+        self.level = 100
+
+    def drain(self, amount):
+        self.level -= amount
+
+
+class Robot:
+    def __init__(self, robot_id, battery=None):
+        self.id = robot_id
+        self.battery = battery if battery is not None else Battery()
+
+    def drive(self, meters):
+        self.battery.drain(meters * 0.5)
+
+
+robot = Robot("R1")
+robot.drive(40)
+print(robot.battery.level)
+@@ hint
+Don't write `battery=Battery()` as the default: it's created once and shared by every robot. Default to `None` and create the battery inside `__init__`.
+@@@
+title: Printable tasks
+kind: build
+time: 6 min
+@@ prompt
+Make `Task` print and compare nicely:
+
+- `repr(Task("T1", 5))` → `"Task('T1', 5)"`
+- Two tasks are equal when their IDs match.
+@@ starter
+class Task:
+    def __init__(self, task_id, priority):
+        self.id = task_id
+        self.priority = priority
+
+
+tasks = [Task("T1", 5), Task("T2", 1)]
+print(tasks)                    # [Task('T1', 5), Task('T2', 1)]
+print(Task("T1", 9) in tasks)   # True
+@@ tests
+def test_repr():
+    assert repr(Task("T1", 5)) == "Task('T1', 5)"
+
+def test_equal_when_ids_match():
+    assert Task("T1", 5) == Task("T1", 9)
+
+def test_not_equal_when_ids_differ():
+    assert Task("T1", 5) != Task("T2", 5)
+
+def test_in_uses_equality():
+    assert Task("T1", 9) in [Task("T1", 5)]
+
+def test_remove_by_id():
+    tasks = [Task("T1", 5), Task("T2", 1)]
+    tasks.remove(Task("T2", 0))
+    assert tasks == [Task("T1", 5)]
+@@ solution
+class Task:
+    def __init__(self, task_id, priority):
+        self.id = task_id
+        self.priority = priority
+
+    def __repr__(self):
+        return f"Task({self.id!r}, {self.priority})"
 
     def __eq__(self, other):
         return self.id == other.id
 
 
+tasks = [Task("T1", 5), Task("T2", 1)]
+print(tasks)
+print(Task("T1", 9) in tasks)
+@@ hint
+`{self.id!r}` adds the quotes around the ID. `in` and `list.remove()` both use `__eq__`.
+@@@
+title: Robots from data
+kind: build
+time: 8 min
+@@ prompt
+Robots arrive as dicts like `{"id": "R1", "battery": 80}`. Add to `Robot`:
+
+- `is_valid_id(robot_id)`: a `@staticmethod`. Valid IDs start with `"R"`.
+- `from_dict(data)`: a `@classmethod` that builds a robot. Raise `ValueError` for an invalid ID.
+@@ starter
+class Robot:
+    def __init__(self, robot_id, battery):
+        self.id = robot_id
+        self.battery = battery
+
+
+robot = Robot.from_dict({"id": "R1", "battery": 80})
+print(robot.id, robot.battery)   # R1 80
+print(Robot.is_valid_id("X9"))   # False
+@@ tests
+def test_from_dict_builds_a_robot():
+    r = Robot.from_dict({"id": "R1", "battery": 80})
+    assert (r.id, r.battery) == ("R1", 80)
+
+def test_is_valid_id():
+    assert Robot.is_valid_id("R2") is True
+    assert Robot.is_valid_id("X9") is False
+
+def test_from_dict_rejects_invalid_id():
+    with raises(ValueError):
+        Robot.from_dict({"id": "X9", "battery": 50})
+@@ solution
+class Robot:
+    def __init__(self, robot_id, battery):
+        self.id = robot_id
+        self.battery = battery
+
+    @staticmethod
+    def is_valid_id(robot_id):
+        return robot_id.startswith("R")
+
+    @classmethod
+    def from_dict(cls, data):
+        if not cls.is_valid_id(data["id"]):
+            raise ValueError(f"invalid id: {data['id']}")
+        return cls(data["id"], data["battery"])
+
+
+robot = Robot.from_dict({"id": "R1", "battery": 80})
+print(robot.id, robot.battery)
+print(Robot.is_valid_id("X9"))
+@@ hint
+Inside `from_dict`, check the ID with `cls.is_valid_id(...)` first, then `return cls(...)`.
+@@@
+title: Fix the robot fleet
+kind: fix
+time: 15 min
+@@ prompt
+This code has **four** OOP bugs. The intended behaviour:
+
+- Setting `robot.battery` stores the new value.
+- A `Drone` has an `id` like any robot.
+- Two `Fleet()` objects never share robots.
+- `fastest()` returns the robot with the highest `speed()`.
+
+Read it all first, name each bug out loud, then fix them one at a time.
+@@ starter
+class Robot:
+    def __init__(self, robot_id):
+        self.id = robot_id
+        self._battery = 100
+
+    @property
+    def battery(self):
+        return self._battery
+
+    @battery.setter
+    def battery(self, value):
+        self.battery = value
+
+    def speed(self):
+        return 1.0
+
+
 class Drone(Robot):
-    def __init__(self, robot_id, speed, altitude):
+    def __init__(self, robot_id, altitude):
         self.altitude = altitude
 
-    def travel_time(self, distance):
-        return super().travel_time(distance) / 2
+    def speed(self):
+        return 5.0
+
+
+class Boat(Robot):
+    def sped(self):
+        return 3.0
 
 
 class Fleet:
@@ -832,98 +906,83 @@ class Fleet:
         self.robots.append(robot)
 
     def fastest(self):
-        return sorted(self.robots, key=lambda r: r.speed)[0]
-
-    def __len__(self):
-        return len(self.robots)
+        return max(self.robots, key=lambda r: r.speed())
 
 
 fleet = Fleet()
-fleet.add(Robot("R1", 1.0))
-fleet.add(Drone("D1", 4.0, altitude=20))
-print(fleet.fastest().id)
+fleet.add(Robot("R1"))
+fleet.add(Boat("B1"))
+print(fleet.fastest().id)   # B1
 @@ tests
-def test_each_robot_has_its_own_log():
-    a, b = Robot("A", 1), Robot("B", 1)
-    a.record("start")
-    assert b.log == [] and a.log == ["start"]
+def test_battery_setter_stores_value():
+    r = Robot("R1")
+    r.battery = 50
+    assert r.battery == 50
 
-def test_drone_has_id_and_speed():
-    d = Drone("D1", 4.0, altitude=20)
-    assert (d.id, d.speed, d.altitude) == ("D1", 4.0, 20)
-
-def test_drone_is_twice_as_fast():
-    assert Drone("D1", 4.0, 10).travel_time(40) == 5.0
+def test_drone_has_id():
+    d = Drone("D1", 30)
+    assert (d.id, d.altitude) == ("D1", 30)
 
 def test_fleets_do_not_share_robots():
     f1, f2 = Fleet(), Fleet()
-    f1.add(Robot("R1", 1))
-    assert len(f2) == 0
+    f1.add(Robot("R1"))
+    assert f2.robots == []
 
-def test_fastest_returns_highest_speed():
+def test_boat_speed():
+    assert Boat("B1").speed() == 3.0
+
+def test_fastest_uses_each_robots_speed():
     f = Fleet()
-    for r in [Robot("slow", 1), Robot("fast", 9), Robot("mid", 4)]:
-        f.add(r)
-    assert f.fastest().id == "fast"
-
-def test_fastest_of_empty_fleet_is_none():
-    assert Fleet().fastest() is None
-
-def test_equality_by_id_and_no_crash_on_other_types():
-    assert Robot("R1", 1) == Robot("R1", 5)
-    assert (Robot("R1", 1) == "R1") is False
-
-def test_robots_are_hashable():
-    assert len({Robot("R1", 1), Robot("R1", 2), Robot("R2", 1)}) == 2
+    f.add(Robot("R1"))
+    f.add(Boat("B1"))
+    assert f.fastest().id == "B1"
 @@ solution
 class Robot:
-    def __init__(self, robot_id, speed):
+    def __init__(self, robot_id):
         self.id = robot_id
-        self.speed = speed
-        self.log = []                         # per-instance, not class-level
+        self._battery = 100
 
-    def record(self, event):
-        self.log.append(event)
+    @property
+    def battery(self):
+        return self._battery
 
-    def travel_time(self, distance):
-        return distance / self.speed
+    @battery.setter
+    def battery(self, value):
+        self._battery = value
 
-    def __eq__(self, other):
-        if not isinstance(other, Robot):
-            return NotImplemented
-        return self.id == other.id
-
-    def __hash__(self):
-        return hash(self.id)
+    def speed(self):
+        return 1.0
 
 
 class Drone(Robot):
-    def __init__(self, robot_id, speed, altitude):
-        super().__init__(robot_id, speed)     # set id/speed/log
+    def __init__(self, robot_id, altitude):
+        super().__init__(robot_id)
         self.altitude = altitude
 
-    def travel_time(self, distance):
-        return super().travel_time(distance) / 2
+    def speed(self):
+        return 5.0
+
+
+class Boat(Robot):
+    def speed(self):
+        return 3.0
 
 
 class Fleet:
     def __init__(self, robots=None):
-        self.robots = list(robots) if robots else []
+        self.robots = robots if robots is not None else []
 
     def add(self, robot):
         self.robots.append(robot)
 
     def fastest(self):
-        return max(self.robots, key=lambda r: r.speed, default=None)
-
-    def __len__(self):
-        return len(self.robots)
+        return max(self.robots, key=lambda r: r.speed())
 
 
 fleet = Fleet()
-fleet.add(Robot("R1", 1.0))
-fleet.add(Drone("D1", 4.0, altitude=20))
+fleet.add(Robot("R1"))
+fleet.add(Boat("B1"))
 print(fleet.fastest().id)
 @@ notes
-The five bugs: class-level `log`, missing `super().__init__`, mutable default `robots=[]`, `sorted(...)[0]` picks the **slowest** (and crashes on empty), and `__eq__` without `NotImplemented`/`__hash__`.
+The four bugs: the setter writes `self.battery` instead of `self._battery` (`RecursionError`); `Drone` never calls `super().__init__()`, so it has no `id`; `robots=[]` is one list shared by every fleet; and `Boat` misspells `speed`, so it silently uses `Robot`'s `1.0`.
 ```

@@ -8,9 +8,9 @@ Interviewers rarely name a pattern. They ask how you'd make code extensible or t
 |---|---|---|
 | Strategy | Swapping behaviour without `if/elif` | Pass a function: `travel_time(10, fly)` |
 | Factory | Creating the right object by name | `factory.create(kind)` |
-| Dependency injection | Making code easy to test | `TaskService(db)` |
+| Dependency injection | Making code easy to swap and test | `TaskService(db)` |
 | Decorator | Adding behaviour around a function | `@log` |
-| Observer | Notifying many listeners | `subscribe(listener)` |
+| Observer | Notifying many objects | `subscribe(observer)` |
 | Adapter | Making an interface fit | A wrapper class |
 | Singleton | One shared instance | A module-level object |
 
@@ -110,34 +110,31 @@ You can also write a factory as a plain function instead of a class.
 
 ### Dependency injection: pass dependencies in
 
-Pass in what a class needs instead of creating it inside, so tests can swap in a fake.
+Dependency injection passes in what a function or class needs, instead of creating it inside.
 
 #### Without injection
 
 ```python
 class Database:
     def save(self, task):
-        print("saved to the real database:", task)
+        print("saved:", task)
 
 class TaskService:
     def __init__(self):
-        self.db = Database()
+        self.db = Database()   # created inside: always this database
 
     def add(self, task):
         self.db.save(task)
 
-TaskService().add("T1")   # saved to the real database: T1
+TaskService().add("T1")   # saved: T1
 ```
 
 #### With injection
 
 ```python
-class FakeDatabase:
-    def __init__(self):
-        self.saved = []
-
+class Database:
     def save(self, task):
-        self.saved.append(task)
+        print("saved:", task)
 
 class TaskService:
     def __init__(self, db):
@@ -146,13 +143,10 @@ class TaskService:
     def add(self, task):
         self.db.save(task)
 
-fake = FakeDatabase()
-TaskService(fake).add("T1")
-
-print(fake.saved)   # ['T1']
+TaskService(Database()).add("T1")   # saved: T1
 ```
 
-Production passes the real database, and tests pass a fake.
+`TaskService` uses whatever database you pass in, so you can easily swap it, for example for a fake one in tests.
 
 ---
 
@@ -197,80 +191,95 @@ print(move())   # log: move, then moved
 
 ---
 
-### Observer: notify listeners
+### Observer: notify subscribers
 
-Listeners subscribe to an object, and it calls them when something happens.
+Observers subscribe to an object, and it notifies each one through the same method when something happens.
 
 #### Without observers
 
 ```python
-def email(task):
+def send_email(task):
     print("email:", task)
 
-def dashboard(task):
+def update_dashboard(task):
     print("dashboard:", task)
 
-def complete(task):
-    email(task)
-    dashboard(task)
+class TaskManager:
+    def complete(self, task):
+        send_email(task)
+        update_dashboard(task)   # every new listener means editing this
 
-complete("T1")   # email: T1, then dashboard: T1
+TaskManager().complete("T1")   # email: T1, then dashboard: T1
 ```
 
 #### With observers
 
 ```python
-def email(task):
-    print("email:", task)
+class Email:
+    def update(self, task):
+        print("email:", task)
 
-def dashboard(task):
-    print("dashboard:", task)
+class Dashboard:
+    def update(self, task):
+        print("dashboard:", task)
 
 class TaskManager:
     def __init__(self):
-        self.listeners = []
+        self.observers = []
 
-    def subscribe(self, listener):
-        self.listeners.append(listener)
+    def subscribe(self, observer):
+        self.observers.append(observer)
 
     def complete(self, task):
-        for listener in self.listeners:
-            listener(task)
+        for observer in self.observers:
+            observer.update(task)
 
 manager = TaskManager()
-manager.subscribe(email)
-manager.subscribe(dashboard)
+manager.subscribe(Email())
+manager.subscribe(Dashboard())
 manager.complete("T1")   # email: T1, then dashboard: T1
 ```
 
-A new listener is one `subscribe()` call. `TaskManager` never changes.
+A new observer is one `subscribe()` call. `TaskManager` never changes.
+
+In Python, you can also subscribe plain functions and call them directly.
 
 ---
 
 ### Adapter: make an interface fit
 
-An adapter wraps a class with the wrong interface so it matches the one your code expects.
+An adapter wraps a class so its methods match the ones your code calls.
 
-#### Using a wrapper class
+#### Without an adapter
 
 ```python
 class VendorRobot:
-    def move_cm(self, cm):
-        return f"moved {cm} cm"
+    def drive(self):
+        return "moving"
+
+robot = VendorRobot()
+# robot.move()   # AttributeError: your code calls move(), but it only has drive()
+```
+
+#### With an adapter
+
+```python
+class VendorRobot:
+    def drive(self):
+        return "moving"
 
 class RobotAdapter:
     def __init__(self, robot):
         self.robot = robot
 
-    def move(self, meters):
-        return self.robot.move_cm(meters * 100)
+    def move(self):
+        return self.robot.drive()
 
 robot = RobotAdapter(VendorRobot())
-
-print(robot.move(2))   # moved 200 cm
+print(robot.move())   # moving
 ```
 
-Your code keeps calling `move(meters)`. Only the adapter knows about `move_cm()`.
+Your code keeps calling `move()`. The adapter passes it on to `drive()`.
 
 ---
 
@@ -278,7 +287,18 @@ Your code keeps calling `move(meters)`. Only the adapter knows about `move_cm()`
 
 A singleton makes sure only one instance of a class exists.
 
-#### Using `__new__`
+#### Without a singleton
+
+```python
+class Config:
+    pass
+
+a = Config()
+b = Config()
+print(a is b)   # False: two separate configs
+```
+
+#### With a singleton
 
 ```python
 class Config:
@@ -289,22 +309,14 @@ class Config:
             cls._instance = super().__new__(cls)
         return cls._instance
 
-print(Config() is Config())   # True
+a = Config()
+b = Config()
+print(a is b)   # True: always the same object
 ```
 
-`__new__` creates the object before `__init__` runs, so it can return the existing one.
+`__new__` creates the object. Here it creates one the first time, then always returns that same one.
 
-#### Using a module (preferred)
-
-```python norun
-# config.py
-config = Config()
-
-# any other file
-from config import config
-```
-
-Python imports a module only once, so every file gets the same `config`. Singletons are hidden global state, so mention that passing one instance in (dependency injection) is usually easier to test.
+An easier way in Python: create `config = Config()` once in `config.py`, and import it wherever you need it.
 
 ## Exercises
 

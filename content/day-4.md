@@ -68,7 +68,7 @@ manager.add_task(Task("T1", 1, (1, 1)))
 print(manager.get_robot("R1"))    # Robot(id='R1', pos=(0, 0), task=None)
 print(manager.get_robot("R9"))    # None
 @@ stage Hand out tasks
-Add `assign_next()` to `TaskManager`. It gives the oldest task to the first idle robot and returns `(robot_id, task_id)`, or `None` if there's nothing to assign.
+Right now robots and tasks are stored, but nothing connects them. Add `assign_next()` to `TaskManager`. It gives the oldest task to the first idle robot and returns `(robot_id, task_id)`, or `None` if there's nothing to assign.
 @@ main
 manager = TaskManager()
 manager.add_robot(Robot("R1", (0, 0)))

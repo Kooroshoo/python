@@ -18,6 +18,52 @@ Then start `TaskManager` in `manager.py`. It keeps track of robots and tasks wit
 @@ hint
 - `@dataclass` writes `__init__` and a readable `print()` for you. Give `task` a default of `None`.
 - Keep robots in a dict keyed by id, and tasks in a list for now. `dict.get` returns `None` for a missing key.
+@@ solution
+# --- models
+from dataclasses import dataclass
+
+
+@dataclass
+class Robot:
+    id: str
+    pos: tuple
+    task: str | None = None
+
+
+@dataclass
+class Task:
+    id: str
+    priority: int
+    location: tuple
+
+
+# --- rules
+# Empty for now.
+
+
+# --- manager
+class TaskManager:
+    def __init__(self):
+        self.robots = {}
+        self.tasks = []
+
+    def add_robot(self, robot):
+        self.robots[robot.id] = robot
+
+    def add_task(self, task):
+        self.tasks.append(task)
+
+    def get_robot(self, robot_id):
+        return self.robots.get(robot_id)
+
+
+# --- main
+manager = TaskManager()
+manager.add_robot(Robot("R1", (0, 0)))
+manager.add_task(Task("T1", 1, (1, 1)))
+
+print(manager.get_robot("R1"))    # Robot(id='R1', pos=(0, 0), task=None)
+print(manager.get_robot("R9"))    # None
 @@ stage Hand out tasks
 Add `assign_next()` to `TaskManager`. It gives the oldest task to the first idle robot and returns `(robot_id, task_id)`, or `None` if there's nothing to assign.
 @@ main
@@ -32,6 +78,63 @@ print(manager.assign_next())    # ('R2', 'T2')
 @@ hint
 - A robot is idle when its `task` is `None`.
 - Check there's a task **and** an idle robot before taking the task off the list.
+@@ solution
+# --- models
+from dataclasses import dataclass
+
+
+@dataclass
+class Robot:
+    id: str
+    pos: tuple
+    task: str | None = None
+
+
+@dataclass
+class Task:
+    id: str
+    priority: int
+    location: tuple
+
+
+# --- rules
+# Empty for now.
+
+
+# --- manager
+class TaskManager:
+    def __init__(self):
+        self.robots = {}
+        self.tasks = []
+
+    def add_robot(self, robot):
+        self.robots[robot.id] = robot
+
+    def add_task(self, task):
+        self.tasks.append(task)
+
+    def get_robot(self, robot_id):
+        return self.robots.get(robot_id)
+
+    def assign_next(self):
+        idle = [r for r in self.robots.values() if r.task is None]
+        if not idle or not self.tasks:
+            return None
+        task = self.tasks.pop(0)
+        robot = idle[0]
+        robot.task = task.id
+        return robot.id, task.id
+
+
+# --- main
+manager = TaskManager()
+manager.add_robot(Robot("R1", (0, 0)))
+manager.add_robot(Robot("R2", (9, 9)))
+manager.add_task(Task("T1", 1, (1, 1)))
+manager.add_task(Task("T2", 9, (8, 8)))
+
+print(manager.assign_next())    # ('R1', 'T1')
+print(manager.assign_next())    # ('R2', 'T2')
 @@ stage Prioritise urgent tasks
 Urgent tasks are waiting behind routine ones. Change `assign_next()` so the highest-priority task goes first. Tasks with the same priority keep their order.
 @@ main
@@ -46,6 +149,68 @@ print(manager.assign_next())    # ('R2', 'T1')
 @@ hint
 - Replace the list with a heap (`heapq`). It pops the smallest item first, so store the priority as a negative number.
 - Push a tuple with a counter from `itertools.count()` after the priority. When priorities tie, the counter keeps the order they were added.
+@@ solution
+# --- models
+from dataclasses import dataclass
+
+
+@dataclass
+class Robot:
+    id: str
+    pos: tuple
+    task: str | None = None
+
+
+@dataclass
+class Task:
+    id: str
+    priority: int
+    location: tuple
+
+
+# --- rules
+# Empty for now.
+
+
+# --- manager
+import heapq
+import itertools
+
+
+class TaskManager:
+    def __init__(self):
+        self.robots = {}
+        self.queue = []
+        self.counter = itertools.count()
+
+    def add_robot(self, robot):
+        self.robots[robot.id] = robot
+
+    def add_task(self, task):
+        heapq.heappush(self.queue, (-task.priority, next(self.counter), task))
+
+    def get_robot(self, robot_id):
+        return self.robots.get(robot_id)
+
+    def assign_next(self):
+        idle = [r for r in self.robots.values() if r.task is None]
+        if not idle or not self.queue:
+            return None
+        _, _, task = heapq.heappop(self.queue)
+        robot = idle[0]
+        robot.task = task.id
+        return robot.id, task.id
+
+
+# --- main
+manager = TaskManager()
+manager.add_robot(Robot("R1", (0, 0)))
+manager.add_robot(Robot("R2", (9, 9)))
+manager.add_task(Task("T1", 1, (1, 1)))
+manager.add_task(Task("T2", 9, (8, 8)))
+
+print(manager.assign_next())    # ('R1', 'T2')
+print(manager.assign_next())    # ('R2', 'T1')
 @@ stage Send the closest robot
 Robots are crossing the warehouse while another idle robot is closer. Change `assign_next()` to pick the closest idle robot.
 @@ main
@@ -59,6 +224,69 @@ print(manager.assign_next())    # ('R2', 'T2')
 print(manager.assign_next())    # ('R1', 'T1')
 @@ hint
 `math.dist(a, b)` gives the distance between two points. `min()` with a `key` picks the closest robot.
+@@ solution
+# --- models
+from dataclasses import dataclass
+
+
+@dataclass
+class Robot:
+    id: str
+    pos: tuple
+    task: str | None = None
+
+
+@dataclass
+class Task:
+    id: str
+    priority: int
+    location: tuple
+
+
+# --- rules
+# Empty for now.
+
+
+# --- manager
+import heapq
+import itertools
+import math
+
+
+class TaskManager:
+    def __init__(self):
+        self.robots = {}
+        self.queue = []
+        self.counter = itertools.count()
+
+    def add_robot(self, robot):
+        self.robots[robot.id] = robot
+
+    def add_task(self, task):
+        heapq.heappush(self.queue, (-task.priority, next(self.counter), task))
+
+    def get_robot(self, robot_id):
+        return self.robots.get(robot_id)
+
+    def assign_next(self):
+        idle = [r for r in self.robots.values() if r.task is None]
+        if not idle or not self.queue:
+            return None
+        _, _, task = heapq.heappop(self.queue)
+        robot = min(idle, key=lambda r: math.dist(r.pos, task.location))
+        robot.task = task.id
+        return robot.id, task.id
+
+
+# --- main
+manager = TaskManager()
+manager.add_robot(Robot("R1", (0, 0)))
+manager.add_robot(Robot("R2", (9, 9)))
+manager.add_task(Task("T1", 1, (1, 1)))
+manager.add_task(Task("T2", 9, (8, 8)))
+
+print(manager.assign_next())    # ('R2', 'T2')
+print(manager.assign_next())    # ('R1', 'T1')
 @@ stage Make the rule replaceable
 Another warehouse wants to choose robots differently, so the choice shouldn't be hard-coded in `TaskManager`.
 
@@ -74,6 +302,79 @@ print(manager.assign_next())    # ('R2', 'T2')
 print(manager.assign_next())    # ('R1', 'T1')
 @@ hint
 This is the Strategy pattern from Day 3. `assign_next()` calls `self.rule.pick(idle_robots, task)` and no longer knows how the robot is chosen.
+@@ solution
+# --- models
+from dataclasses import dataclass
+
+
+@dataclass
+class Robot:
+    id: str
+    pos: tuple
+    task: str | None = None
+
+
+@dataclass
+class Task:
+    id: str
+    priority: int
+    location: tuple
+
+
+# --- rules
+import math
+
+
+class Rule:
+    def pick(self, robots, task):
+        pass
+
+
+class Nearest(Rule):
+    def pick(self, robots, task):
+        return min(robots, key=lambda r: math.dist(r.pos, task.location))
+
+
+# --- manager
+import heapq
+import itertools
+
+
+class TaskManager:
+    def __init__(self, rule=None):
+        self.rule = rule if rule is not None else Nearest()
+        self.robots = {}
+        self.queue = []
+        self.counter = itertools.count()
+
+    def add_robot(self, robot):
+        self.robots[robot.id] = robot
+
+    def add_task(self, task):
+        heapq.heappush(self.queue, (-task.priority, next(self.counter), task))
+
+    def get_robot(self, robot_id):
+        return self.robots.get(robot_id)
+
+    def assign_next(self):
+        idle = [r for r in self.robots.values() if r.task is None]
+        if not idle or not self.queue:
+            return None
+        _, _, task = heapq.heappop(self.queue)
+        robot = self.rule.pick(idle, task)
+        robot.task = task.id
+        return robot.id, task.id
+
+
+# --- main
+manager = TaskManager(Nearest())
+manager.add_robot(Robot("R1", (0, 0)))
+manager.add_robot(Robot("R2", (9, 9)))
+manager.add_task(Task("T1", 1, (1, 1)))
+manager.add_task(Task("T2", 9, (8, 8)))
+
+print(manager.assign_next())    # ('R2', 'T2')
+print(manager.assign_next())    # ('R1', 'T1')
 @@ stage Complete tasks
 The dashboard needs to know when work is done.
 

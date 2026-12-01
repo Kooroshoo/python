@@ -23,6 +23,16 @@ for t in tasks:
 tasks = [t for t in tasks if not t.done] # fix
 ```
 
+Looping over a dict gives its keys, not its values.
+
+```python norun
+for robot in robots:                     # bug: robot is "R1", a string
+    robot.task = None
+
+for robot in robots.values():            # fix
+    robot.task = None
+```
+
 A function can return `None`, and the caller doesn't check.
 
 ```python norun
@@ -33,11 +43,28 @@ if task is not None:                     # fix
     task.status = "assigned"
 ```
 
-`sort()` sorts in place and returns `None`.
+Returning inside the loop: only the first item is checked.
 
 ```python norun
-tasks = tasks.sort()                     # bug: tasks is now None
+for r in robots:
+    if r.idle:
+        return r
+    else:
+        return None                      # bug: gives up after the first robot
 
+for r in robots:
+    if r.idle:
+        return r
+return None                              # fix: after checking every robot
+```
+
+Expecting a method to change the value in place.
+
+```python norun
+name.upper()                             # bug: strings can't change, the result is lost
+tasks = tasks.sort()                     # bug: sort() returns None
+
+name = name.upper()                      # fix
 tasks.sort()                             # fix
 ```
 
@@ -93,6 +120,19 @@ class Robot:
         self.tasks = []                  # fix: own list per instance
 ```
 
+Subclass `__init__` without `super().__init__()`.
+
+```python norun
+class Drone(Robot):
+    def __init__(self, robot_id, altitude):
+        self.altitude = altitude         # bug: Robot's attributes are never set
+
+class Drone(Robot):
+    def __init__(self, robot_id, altitude):
+        super().__init__(robot_id)       # fix
+        self.altitude = altitude
+```
+
 Forgetting to reset or update state.
 
 ```python norun
@@ -115,6 +155,14 @@ Falsy values treated as missing.
 if not count:         # bug: also true for 0
 
 if count is None:     # fix
+```
+
+Assignment doesn't copy: both names point to the same list.
+
+```python norun
+backup = tasks                           # bug: changing tasks changes backup
+
+backup = tasks.copy()                    # fix
 ```
 
 Shallow copy shares nested objects.

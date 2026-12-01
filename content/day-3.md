@@ -1,269 +1,284 @@
 # Design patterns
 
-Interviewers rarely say "implement the Observer pattern". They say *"how would you make this extensible?"*, *"how would you test this?"* or *"what if we add a new robot type?"*. Patterns are your vocabulary for those answers. Learn **the problem each one solves**, then the shortest Pythonic way to write it.
+Interviewers rarely name a pattern. They ask how you'd make code extensible or testable. Learn the problem each pattern solves.
 
 ## Overview
 
-| Pattern | Problem it solves | Category | Priority |
-|---|---|---|---|
-| Strategy | Swap algorithms without `if/elif` chains | Behavioural | **Must know** |
-| Factory | Centralise "which class do I create?" | Creational | **Must know** |
-| Dependency injection | Pass collaborators in so code is testable | Principle | **Must know** |
-| Decorator | Add behaviour (logging, retry, caching) around a function | Structural | **Must know** |
-| Observer | Notify many listeners when something happens | Behavioural | **Must know** |
-| State machine | Allow only valid status transitions | Behavioural | Know |
-| Adapter | Make an incompatible interface fit yours | Structural | Know |
-| Singleton | One shared instance, and why to avoid it | Creational | Know |
-| Command, Facade, Builder | Action as object · simple front door · step-by-step construction | Mixed | Recognise |
+| Pattern | Use for | Syntax |
+|---|---|---|
+| Strategy | Swapping behaviour without `if/elif` | Pass a function: `travel_time(10, fly)` |
+| Factory | Creating the right object by name | `factory.create(kind)` |
+| Dependency injection | Making code easy to test | `TaskService(db)` |
+| Decorator | Adding behaviour around a function | `@log` |
+| Observer | Notifying many listeners | `subscribe(listener)` |
+| Adapter | Making an interface fit | A wrapper class |
+| Singleton | One shared instance | A module-level object |
 
-**Python note:** functions are objects, so many patterns shrink to "pass a function" or "use a dict". Show the simple version first, then the class version if asked.
+**Not needed:** Command, Facade, Builder and the full State pattern.
 
-## Must-know patterns
+## Core patterns
 
-### Strategy: interchangeable behaviour
+### Strategy: swap behaviour without if/elif
 
-**Problem:** a method keeps growing an `if mode == ...` branch for each new variant.
+Strategy passes the behaviour in, instead of choosing it with `if/elif`.
 
-```python
-def pick_robot(robots, task, mode):
-    if mode == "nearest":
-        ...
-    elif mode == "battery":
-        ...
-    # every new rule edits this function
-```
-
-**Solution:** each rule is its own function (or class), and the caller passes the one it wants.
+#### Without Strategy
 
 ```python
-import math
+def travel_time(distance, mode):
+    if mode == "walk":
+        return distance / 1
+    elif mode == "fly":
+        return distance / 5
 
-def nearest(robots, task):
-    return min(robots, key=lambda r: math.dist(r["pos"], task["pos"]))
-
-def most_battery(robots, task):
-    return max(robots, key=lambda r: r["battery"])
-
-class Dispatcher:
-    def __init__(self, strategy=nearest):
-        self.strategy = strategy            # any callable(robots, task)
-
-    def assign(self, robots, task):
-        return self.strategy(robots, task)["id"]
-
-robots = [{"id": "R1", "pos": (0, 0), "battery": 30},
-          {"id": "R2", "pos": (9, 9), "battery": 95}]
-task = {"pos": (1, 1)}
-
-print(Dispatcher(nearest).assign(robots, task))        # R1
-print(Dispatcher(most_battery).assign(robots, task))   # R2
+print(travel_time(10, "fly"))   # 2.0
 ```
 
-**Say in the interview:** "Adding a new rule means adding a function. `Dispatcher` never changes. That's the open/closed principle."
+#### With Strategy
 
-### Factory: centralise object creation
+```python
+def walk(distance):
+    return distance / 1
 
-**Problem:** `if kind == "forklift": Forklift() elif ...` is copied wherever robots are created.
+def fly(distance):
+    return distance / 5
 
-**Solution:** one place maps names to classes. A dict is the Pythonic factory.
+def travel_time(distance, mode):
+    return mode(distance)
+
+print(travel_time(10, fly))   # 2.0
+```
+
+A new mode is a new function. `travel_time()` never changes.
+
+---
+
+### Factory: one place creates objects
+
+A factory creates objects in one place, so the rest of the code doesn't need to know which class to use.
+
+#### Without a factory
 
 ```python
 class Forklift:
-    speed = 1.5
+    def speed(self):
+        return 1.5
 
 class Drone:
-    speed = 5.0
+    def speed(self):
+        return 5.0
 
-ROBOT_TYPES = {"forklift": Forklift, "drone": Drone}
+kind = "drone"
 
-def create_robot(kind):
-    try:
-        return ROBOT_TYPES[kind]()
-    except KeyError:
-        raise ValueError(f"unknown robot type {kind!r}; choose from {sorted(ROBOT_TYPES)}") from None
+if kind == "forklift":
+    robot = Forklift()
+elif kind == "drone":
+    robot = Drone()
 
-print(type(create_robot("drone")).__name__)
-try:
-    create_robot("submarine")
-except ValueError as e:
-    print(e)
+print(robot.speed())   # 5.0
 ```
 
-**Strategy vs Factory:** Factory decides **which object to create**; Strategy decides **which behaviour to use**. They're often combined: a factory builds the right strategy from a config string.
+This `if/elif` gets copied everywhere a robot is created.
 
-### Dependency injection: pass collaborators in
-
-**Problem:** a class creates its own database or HTTP client, so you can't test it without the real thing.
+#### With a factory
 
 ```python
-class RealDatabase:
-    def save(self, record):
-        raise RuntimeError("needs a real server")
+class Forklift:
+    def speed(self):
+        return 1.5
+
+class Drone:
+    def speed(self):
+        return 5.0
+
+class RobotFactory:
+    def __init__(self):
+        self.robots = {"forklift": Forklift, "drone": Drone}
+
+    def create(self, kind):
+        return self.robots[kind]()
+
+factory = RobotFactory()
+print(factory.create("drone").speed())   # 5.0
+```
+
+A new robot type is one new dict entry.
+
+You can also write a factory as a plain function instead of a class.
+
+---
+
+### Dependency injection: pass dependencies in
+
+Pass in what a class needs instead of creating it inside, so tests can swap in a fake.
+
+#### Without injection
+
+```python
+class Database:
+    def save(self, task):
+        print("saved to the real database:", task)
 
 class TaskService:
     def __init__(self):
-        self.db = RealDatabase()       # hard-wired, untestable
+        self.db = Database()
+
+    def add(self, task):
+        self.db.save(task)
+
+TaskService().add("T1")   # saved to the real database: T1
 ```
 
-**Solution:** accept the dependency as a parameter. Production passes the real one, tests pass a fake.
+#### With injection
 
 ```python
-class TaskService:
-    def __init__(self, db):
-        self.db = db                   # injected
-
-    def create(self, title):
-        record = {"title": title.strip()}
-        self.db.save(record)
-        return record
-
 class FakeDatabase:
     def __init__(self):
         self.saved = []
-    def save(self, record):
-        self.saved.append(record)
+
+    def save(self, task):
+        self.saved.append(task)
+
+class TaskService:
+    def __init__(self, db):
+        self.db = db
+
+    def add(self, task):
+        self.db.save(task)
 
 fake = FakeDatabase()
-TaskService(fake).create("  pick shelf 4 ")
-print(fake.saved)                      # [{'title': 'pick shelf 4'}]
+TaskService(fake).add("T1")
+
+print(fake.saved)   # ['T1']
 ```
 
-### Decorator: wrap behaviour around a function
+Production passes the real database, and tests pass a fake.
 
-**Problem:** logging, timing, retries or caching get copy-pasted into many functions.
+---
 
-**Solution:** a function that takes a function and returns a wrapped version. Always use `*args, **kwargs` and `functools.wraps`.
+### Decorator: add behaviour around a function
+
+A decorator wraps a function to add behaviour, like logging, without changing the function.
+
+#### Without a decorator
+
+```python
+def move():
+    print("log: move")
+    return "moved"
+
+def charge():
+    print("log: charge")
+    return "charged"
+
+print(move())   # log: move, then moved
+```
+
+#### With a decorator
 
 ```python
 import functools
-import time
 
-def timed(func):
-    @functools.wraps(func)                  # keeps func.__name__ and docstring
+def log(func):
+    @functools.wraps(func)
     def wrapper(*args, **kwargs):
-        start = time.perf_counter()
-        result = func(*args, **kwargs)
-        print(f"{func.__name__} took {time.perf_counter() - start:.4f}s")
-        return result
+        print("log:", func.__name__)
+        return func(*args, **kwargs)
     return wrapper
 
-@timed
-def plan_route(n):
-    return sum(i * i for i in range(n))
+@log
+def move():
+    return "moved"
 
-print(plan_route(100_000))
-print(plan_route.__name__)    # plan_route, thanks to wraps
+print(move())   # log: move, then moved
 ```
 
-A **decorator with arguments** adds one more layer, the most common follow-up question:
+`@log` is short for `move = log(move)`. `functools.wraps` keeps the original name, so `move.__name__` is still `"move"`.
+
+---
+
+### Observer: notify listeners
+
+Listeners subscribe to an object, and it calls them when something happens.
+
+#### Without observers
 
 ```python
-import functools
+def email(task):
+    print("email:", task)
 
-def repeat(times):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            return [func(*args, **kwargs) for _ in range(times)]
-        return wrapper
-    return decorator
+def dashboard(task):
+    print("dashboard:", task)
 
-@repeat(3)
-def ping():
-    return "pong"
+def complete(task):
+    email(task)
+    dashboard(task)
 
-print(ping())   # ['pong', 'pong', 'pong']
+complete("T1")   # email: T1, then dashboard: T1
 ```
 
-`functools.lru_cache` and `functools.cache` are built-in caching decorators. Mention them for "how would you speed this up?" questions.
-
-### Observer: notify subscribers
-
-**Problem:** when a task completes, the manager directly calls email, dashboard, metrics... and must change whenever a new listener is added.
-
-**Solution:** listeners subscribe; the subject just loops over them.
+#### With observers
 
 ```python
+def email(task):
+    print("email:", task)
+
+def dashboard(task):
+    print("dashboard:", task)
+
 class TaskManager:
     def __init__(self):
-        self._listeners = []
+        self.listeners = []
 
     def subscribe(self, listener):
-        self._listeners.append(listener)
+        self.listeners.append(listener)
 
-    def complete(self, task_id):
-        for listener in self._listeners:
-            listener(task_id)
+    def complete(self, task):
+        for listener in self.listeners:
+            listener(task)
 
 manager = TaskManager()
-manager.subscribe(lambda t: print("email: done", t))
-manager.subscribe(lambda t: print("dashboard: done", t))
-manager.complete("T7")
+manager.subscribe(email)
+manager.subscribe(dashboard)
+manager.complete("T1")   # email: T1, then dashboard: T1
 ```
 
-## Good-to-know patterns
+A new listener is one `subscribe()` call. `TaskManager` never changes.
 
-### State machine: only valid transitions
+---
 
-Orders, robots and payments move through states. A transition table makes illegal moves impossible and is easy to read and extend.
+### Adapter: make an interface fit
+
+An adapter wraps a class with the wrong interface so it matches the one your code expects.
+
+#### Using a wrapper class
 
 ```python
-from enum import Enum
+class VendorRobot:
+    def move_cm(self, cm):
+        return f"moved {cm} cm"
 
-class State(Enum):
-    IDLE = "idle"
-    MOVING = "moving"
-    WORKING = "working"
-    ERROR = "error"
+class RobotAdapter:
+    def __init__(self, robot):
+        self.robot = robot
 
-ALLOWED = {
-    State.IDLE: {State.MOVING},
-    State.MOVING: {State.WORKING, State.ERROR},
-    State.WORKING: {State.IDLE, State.ERROR},
-    State.ERROR: {State.IDLE},
-}
+    def move(self, meters):
+        return self.robot.move_cm(meters * 100)
 
-class Robot:
-    def __init__(self):
-        self.state = State.IDLE
+robot = RobotAdapter(VendorRobot())
 
-    def go(self, new_state):
-        if new_state not in ALLOWED[self.state]:
-            raise ValueError(f"{self.state.value} -> {new_state.value} not allowed")
-        self.state = new_state
-
-r = Robot()
-r.go(State.MOVING)
-try:
-    r.go(State.IDLE)
-except ValueError as e:
-    print(e)
+print(robot.move(2))   # moved 200 cm
 ```
 
-The full "State pattern" puts each state's behaviour in its own class. Know the name, but a transition table is usually what interviewers want.
+Your code keeps calling `move(meters)`. Only the adapter knows about `move_cm()`.
 
-### Adapter: make interfaces fit
+---
 
-Your code expects `pay(amount)`, and a vendor SDK offers `charge_cents(cents)`. Wrap it, don't rewrite your callers.
+### Singleton: one shared instance
 
-```python
-class VendorSDK:
-    def charge_cents(self, cents):
-        return f"charged {cents} cents"
+A singleton makes sure only one instance of a class exists.
 
-class PaymentAdapter:
-    def __init__(self, sdk):
-        self.sdk = sdk
-
-    def pay(self, amount):
-        return self.sdk.charge_cents(round(amount * 100))
-
-print(PaymentAdapter(VendorSDK()).pay(12.5))
-```
-
-### Singleton, and why to avoid it
-
-One shared instance (config, connection pool). In Python a **module-level object** already behaves like a singleton, since modules are imported once. Know the class version for interviews, and mention the downside: hidden global state makes testing harder. Dependency injection is usually better.
+#### Using `__new__`
 
 ```python
 class Config:
@@ -277,539 +292,615 @@ class Config:
 print(Config() is Config())   # True
 ```
 
-### Command, Facade and Builder in one minute
+`__new__` creates the object before `__init__` runs, so it can return the existing one.
 
-| Pattern | One line | Python shape |
-|---|---|---|
-| Command | Wrap an action as an object so it can be queued, logged or undone | Object with `execute()` (and `undo()`), or a list of callables |
-| Facade | One simple method hides several subsystems | `OrderFacade.place_order()` calls inventory, payment, shipping |
-| Builder | Construct a complex object step by step | Chained setters returning `self`. Usually keyword args or a dataclass is enough |
+#### Using a module (preferred)
 
-```python
-class MoveCommand:
-    def __init__(self, robot, dx):
-        self.robot, self.dx = robot, dx
-    def execute(self):
-        self.robot["x"] += self.dx
-    def undo(self):
-        self.robot["x"] -= self.dx
+```python norun
+# config.py
+config = Config()
 
-robot = {"x": 0}
-history = []
-for cmd in [MoveCommand(robot, 5), MoveCommand(robot, 3)]:
-    cmd.execute()
-    history.append(cmd)
-history.pop().undo()
-print(robot)   # {'x': 5}
+# any other file
+from config import config
 ```
+
+Python imports a module only once, so every file gets the same `config`. Singletons are hidden global state, so mention that passing one instance in (dependency injection) is usually easier to test.
 
 ## Exercises
 
 ```quiz
-? New pricing rules (weekend, bulk, VIP) keep being added to a giant `if/elif` in `calculate_price()`. Best fit?
-* Strategy
-- Singleton
-- Adapter
-- Builder
-> Each rule becomes its own function or class, passed into the calculator.
+? `travel_time()` has an `if mode == ...` branch, and every new movement mode means editing it. What's the cleanest fix?
+- Add another `elif` for each mode
+* Pass the mode in as a function: `travel_time(10, fly)`
+- Make `travel_time()` a `@staticmethod`
+- Store the modes in a list
+> That's Strategy: a new mode is a new function, and `travel_time()` never changes.
 
-? Your service creates `PostgresClient()` inside `__init__`, so unit tests need a real database. What fixes this?
-- Make the client a Singleton
-* Dependency injection: accept the client as a constructor argument
-- Use the Observer pattern
-- Add a decorator
-> Injecting the dependency lets tests pass a fake.
-
-? Why use `functools.wraps` in a decorator?
-- It makes the wrapper faster
-- It's required for `*args` to work
-* It copies the wrapped function's `__name__`, docstring and metadata to the wrapper
-- It caches results
-> Without it, every decorated function would be named `wrapper`, which breaks logging, debugging and some frameworks.
-
-? A dashboard, an emailer and a metrics collector all need to react when a task completes. Best fit?
-- Factory
-* Observer
-- Adapter
-- Command
-> The task manager keeps a list of subscribers and notifies them without knowing what they are.
-
-? A third-party library exposes `send_sms(number, text)` but your code calls `notifier.notify(user, message)`. Best fit?
-- Strategy
-- Facade
-* Adapter
-- Decorator
-> An adapter translates one interface into the one your code expects.
-
-? Main difference between Factory and Strategy?
+? What's the difference between Factory and Strategy?
 * Factory chooses which object to create; Strategy chooses which behaviour to run
-- Factory is behavioural; Strategy is creational
+- Factory uses classes; Strategy uses functions
 - Strategy needs inheritance; Factory doesn't
 - They're the same pattern with different names
-> They're often combined: a factory turns a config string into a strategy object.
+> They're often combined: a factory turns a config string like `"nearest"` into a strategy.
+
+? What is printed?
+~~~
+class Drone:
+    pass
+
+ROBOTS = {"drone": Drone()}
+
+def create_robot(kind):
+    return ROBOTS[kind]
+
+a = create_robot("drone")
+b = create_robot("drone")
+print(a is b)
+~~~
+* `True`
+- `False`
+- `KeyError`
+- `TypeError`
+> The dict stores one `Drone` object, so every call returns the same robot. Store the class (`Drone`) and call it: `ROBOTS[kind]()`.
+
+? `TaskService` creates `Database()` inside `__init__`, so every test hits the real database. What fixes it?
+- Make `Database` a singleton
+* Pass the database into `__init__`, so tests can pass a fake
+- Add a `@log` decorator to `TaskService`
+- Subscribe `TaskService` to the database
+> That's dependency injection: the class uses whatever it's given.
+
+? What is printed?
+~~~
+def log(func):
+    def wrapper(*args, **kwargs):
+        print("log")
+        func(*args, **kwargs)
+    return wrapper
+
+@log
+def move():
+    return "moved"
+
+print(move())
+~~~
+- `log`, then `moved`
+* `log`, then `None`
+- `moved`
+- `TypeError`
+> `wrapper` calls `func` but doesn't return its result, so the result is lost. Write `return func(*args, **kwargs)`.
+
+? `log` doesn't use `functools.wraps`. What is printed?
+~~~
+@log
+def move():
+    return "moved"
+
+print(move.__name__)
+~~~
+- `move`
+* `wrapper`
+- `log`
+- `AttributeError`
+> `move` is now the `wrapper` function. `@functools.wraps(func)` copies the original name back.
+
+? `@log` above `def move():` is the same as:
+- `log = move(log)`
+* `move = log(move)`
+- `move = log()`
+- `log(move())`
+> The decorator receives the function and returns a replacement for it.
+
+? What happens?
+~~~
+def email(task):
+    print("email:", task)
+
+manager = TaskManager()
+manager.subscribe(email("T1"))
+manager.complete("T2")
+~~~
+- `email: T2` is printed
+* `email: T1` is printed, then `TypeError`
+- Nothing is printed
+- `email: T1`, then `email: T2`
+> `email("T1")` runs straight away and returns `None`, so `None` is subscribed. Pass the function itself: `subscribe(email)`.
+
+? Your code calls `notifier.send(message)`, but a new SMS library only has `sms(number, text)`. Best fit?
+- Strategy
+- Factory
+* Adapter
+- Decorator
+> An adapter wraps the library and translates `send()` into `sms()`, so your code doesn't change.
+
+? `Config` is a singleton using `__new__`. What is printed?
+~~~
+a = Config()
+b = Config()
+a.debug = True
+print(b.debug)
+~~~
+* `True`
+- `False`
+- `AttributeError`
+- `None`
+> `a` and `b` are the same object, so a change through one is visible through the other.
 
 ? What's the main criticism of the Singleton pattern?
 - It uses too much memory
-* It's hidden global state, which makes testing and reasoning harder
-- It can't be implemented in Python
+* It's hidden global state, which makes testing harder
+- It can't be written in Python
 - It prevents inheritance
 > Prefer creating one instance and passing it where needed (dependency injection).
-
-? An order may go `pending → paid → shipped`, but never `pending → shipped`. Simplest robust design?
-- A boolean flag per state
-* A transition table (dict of state → allowed next states) checked in one method
-- A Singleton order manager
-- A decorator on every method
-> One table, one check: easy to read, test and extend.
 ```
 
-```exercise
-title: Retry decorator with arguments
+```drill
+@@ title Code exercises
+title: Dispatch strategy
 kind: build
-time: 15 min
+time: 10 min
 @@ prompt
-Write `retry(times)`, a decorator **factory**:
+Robots are dicts like `{"id": "R1", "pos": (0, 0), "battery": 80}`. Write two strategies and a function that uses them:
 
-- Call the wrapped function up to `times` times in total.
-- Return the first successful result.
-- If every attempt raises, re-raise the **last** exception.
-- Keep the original function's `__name__` (use `functools.wraps`) and pass through any `*args, **kwargs`.
+- `nearest(robots, pos)`: the robot closest to `pos` (use `math.dist`).
+- `most_battery(robots, pos)`: the robot with the most battery.
+- `assign(robots, pos, strategy)`: the chosen robot's `id`, or `None` if there are no robots.
+@@ starter
+import math
+
+
+def nearest(robots, pos):
+    pass
+
+
+def most_battery(robots, pos):
+    pass
+
+
+def assign(robots, pos, strategy):
+    pass
+
+
+robots = [{"id": "R1", "pos": (0, 0), "battery": 30},
+          {"id": "R2", "pos": (9, 9), "battery": 95}]
+
+print(assign(robots, (1, 1), nearest))        # R1
+print(assign(robots, (1, 1), most_battery))   # R2
+@@ tests
+ROBOTS = [{"id": "R1", "pos": (0, 0), "battery": 30},
+          {"id": "R2", "pos": (9, 9), "battery": 95}]
+
+def test_nearest():
+    assert assign(ROBOTS, (1, 1), nearest) == "R1"
+
+def test_most_battery():
+    assert assign(ROBOTS, (1, 1), most_battery) == "R2"
+
+def test_no_robots_returns_none():
+    assert assign([], (0, 0), nearest) is None
+
+def test_any_strategy_plugs_in():
+    def first(robots, pos):
+        return robots[0]
+    assert assign(ROBOTS, (9, 9), first) == "R1"
+@@ solution
+import math
+
+
+def nearest(robots, pos):
+    return min(robots, key=lambda r: math.dist(r["pos"], pos))
+
+
+def most_battery(robots, pos):
+    return max(robots, key=lambda r: r["battery"])
+
+
+def assign(robots, pos, strategy):
+    if not robots:
+        return None
+    return strategy(robots, pos)["id"]
+
+
+robots = [{"id": "R1", "pos": (0, 0), "battery": 30},
+          {"id": "R2", "pos": (9, 9), "battery": 95}]
+
+print(assign(robots, (1, 1), nearest))
+print(assign(robots, (1, 1), most_battery))
+@@ hint
+`min(robots, key=lambda r: math.dist(r["pos"], pos))` finds the nearest. In `assign`, check for an empty list first, then call `strategy(robots, pos)`.
+@@@
+title: Robot factory
+kind: build
+time: 8 min
+@@ prompt
+Build a factory for robot types, using a dict instead of `if/elif`:
+
+- `register(kind, cls)`: add a robot type.
+- `create_robot(kind)`: return a **new** robot of that type.
+@@ starter
+class Forklift:
+    def speed(self):
+        return 1.5
+
+
+class Drone:
+    def speed(self):
+        return 5.0
+
+
+ROBOTS = {}
+
+
+def register(kind, cls):
+    pass
+
+
+def create_robot(kind):
+    pass
+
+
+register("forklift", Forklift)
+register("drone", Drone)
+print(create_robot("drone").speed())   # 5.0
+@@ tests
+def test_creates_registered_type():
+    assert isinstance(create_robot("drone"), Drone)
+    assert isinstance(create_robot("forklift"), Forklift)
+
+def test_each_call_creates_a_new_robot():
+    assert create_robot("drone") is not create_robot("drone")
+
+def test_new_types_plug_in():
+    class Boat:
+        pass
+    register("boat", Boat)
+    assert isinstance(create_robot("boat"), Boat)
+@@ solution
+class Forklift:
+    def speed(self):
+        return 1.5
+
+
+class Drone:
+    def speed(self):
+        return 5.0
+
+
+ROBOTS = {}
+
+
+def register(kind, cls):
+    ROBOTS[kind] = cls
+
+
+def create_robot(kind):
+    return ROBOTS[kind]()
+
+
+register("forklift", Forklift)
+register("drone", Drone)
+print(create_robot("drone").speed())
+@@ hint
+Store the **class** in the dict, not an instance. `ROBOTS[kind]()` then creates a new robot on every call.
+@@@
+title: Testable task service
+kind: build
+time: 8 min
+@@ prompt
+`TaskService` creates its own `Database`, so it can't be tested without one.
+
+- Change `TaskService` to **receive** its database.
+- Write a `FakeDatabase` that stores saved tasks in a `saved` list.
+@@ starter
+class Database:
+    def save(self, task):
+        raise RuntimeError("no real database in tests")
+
+
+class TaskService:
+    def __init__(self):
+        self.db = Database()
+
+    def add(self, task):
+        self.db.save(task)
+
+
+class FakeDatabase:
+    pass
+
+
+fake = FakeDatabase()
+TaskService(fake).add("T1")
+print(fake.saved)   # ['T1']
+@@ tests
+def test_service_saves_to_given_database():
+    fake = FakeDatabase()
+    service = TaskService(fake)
+    service.add("T1")
+    service.add("T2")
+    assert fake.saved == ["T1", "T2"]
+
+def test_fakes_are_independent():
+    a, b = FakeDatabase(), FakeDatabase()
+    TaskService(a).add("T1")
+    assert b.saved == []
+
+def test_works_with_any_database():
+    class Spy:
+        def __init__(self):
+            self.calls = 0
+        def save(self, task):
+            self.calls += 1
+    spy = Spy()
+    TaskService(spy).add("T1")
+    assert spy.calls == 1
+@@ solution
+class Database:
+    def save(self, task):
+        raise RuntimeError("no real database in tests")
+
+
+class TaskService:
+    def __init__(self, db):
+        self.db = db
+
+    def add(self, task):
+        self.db.save(task)
+
+
+class FakeDatabase:
+    def __init__(self):
+        self.saved = []
+
+    def save(self, task):
+        self.saved.append(task)
+
+
+fake = FakeDatabase()
+TaskService(fake).add("T1")
+print(fake.saved)
+@@ hint
+`TaskService.__init__(self, db)` stores `self.db = db`. `FakeDatabase` needs its own `saved` list in `__init__` and a `save()` method that appends to it.
+@@@
+title: Retry decorator
+kind: build
+time: 12 min
+@@ prompt
+Scanners sometimes fail. Write a `@retry` decorator:
+
+- Call the function up to **3** times, and return the first successful result.
+- If all 3 attempts fail, raise the last error.
+- Keep the function's name with `functools.wraps`.
 @@ starter
 import functools
 
 
-def retry(times):
+def retry(func):
     pass
 
 
 attempts = 0
 
-@retry(3)
-def flaky_scan(shelf):
+@retry
+def scan():
     global attempts
     attempts += 1
     if attempts < 3:
         raise ConnectionError("scanner timeout")
-    return f"scanned {shelf}"
+    return "scanned"
 
-print(flaky_scan("A4"), "after", attempts, "attempts")
+print(scan(), "after", attempts, "attempts")   # scanned after 3 attempts
 @@ tests
 def make_flaky(fail_times, exc=ConnectionError):
     calls = []
-    def scan(shelf, *, fast=False):
-        """Scan a shelf."""
+    def scan(shelf, fast=False):
         calls.append(shelf)
         if len(calls) <= fail_times:
             raise exc("boom")
         return (shelf, fast)
     return scan, calls
 
-def test_returns_after_transient_failures():
+def test_returns_after_failures():
     scan, calls = make_flaky(2)
-    assert retry(3)(scan)("A1", fast=True) == ("A1", True)
+    assert retry(scan)("A1") == ("A1", False)
     assert len(calls) == 3
 
-def test_does_not_retry_after_success():
+def test_stops_after_success():
     scan, calls = make_flaky(0)
-    retry(5)(scan)("A1")
+    retry(scan)("A1")
     assert len(calls) == 1
 
-def test_reraises_last_exception_after_all_attempts():
+def test_raises_after_three_failures():
     scan, calls = make_flaky(10, ValueError)
     with raises(ValueError):
-        retry(3)(scan)("A1")
+        retry(scan)("A1")
     assert len(calls) == 3
 
-def test_keeps_function_metadata():
+def test_passes_arguments():
     scan, _ = make_flaky(0)
-    wrapped = retry(2)(scan)
-    assert wrapped.__name__ == "scan" and wrapped.__doc__ == "Scan a shelf."
+    assert retry(scan)("A1", fast=True) == ("A1", True)
+
+def test_keeps_function_name():
+    scan, _ = make_flaky(0)
+    assert retry(scan).__name__ == "scan"
 @@ solution
 import functools
 
 
-def retry(times):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            last_error = None
-            for _ in range(times):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as e:
-                    last_error = e
-            raise last_error
-        return wrapper
-    return decorator
+def retry(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        for attempt in range(3):
+            try:
+                return func(*args, **kwargs)
+            except Exception as error:
+                last_error = error
+        raise last_error
+    return wrapper
 
 
 attempts = 0
 
-@retry(3)
-def flaky_scan(shelf):
+@retry
+def scan():
     global attempts
     attempts += 1
     if attempts < 3:
         raise ConnectionError("scanner timeout")
-    return f"scanned {shelf}"
+    return "scanned"
 
-print(flaky_scan("A4"), "after", attempts, "attempts")
+print(scan(), "after", attempts, "attempts")
 @@ hint
-Three layers: `retry(times)` returns `decorator(func)`, which returns `wrapper(*args, **kwargs)`. Inside `wrapper`, loop `times` times with `try: return func(...)` and remember the exception in `except`.
-```
+Inside `wrapper`, loop 3 times: `try: return func(*args, **kwargs)`, and in `except`, remember the error. After the loop, `raise` it.
+@@ followup
+<details><summary>How would you make the number of attempts configurable, like <code>@retry(5)</code>?</summary>
 
-```exercise
-title: Pluggable dispatch strategy
+Add one more layer: `retry(times)` returns the decorator.
+
+~~~python
+def retry(times):
+    def decorator(func):
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            for attempt in range(times):
+                try:
+                    return func(*args, **kwargs)
+                except Exception as error:
+                    last_error = error
+            raise last_error
+        return wrapper
+    return decorator
+~~~
+</details>
+@@@
+title: Task notifications
 kind: build
-time: 12 min
+time: 8 min
 @@ prompt
-Robots are dicts like `{"id": "R1", "pos": (0, 0), "battery": 80}`. Implement:
+Build a `TaskManager` that notifies listeners when a task is completed:
 
-- `nearest(robots, task)`: the robot closest to `task["pos"]` (`math.dist`).
-- `most_battery(robots, task)`: the robot with the highest battery.
-- `Dispatcher(strategy)` with `assign(robots, task)` returning the chosen robot's **id**, or `None` if `robots` is empty. Add `set_strategy(strategy)` to swap at runtime.
-
-The dispatcher must not contain any `if strategy == ...` logic.
+- `subscribe(listener)`: add a function to call.
+- `unsubscribe(listener)`: remove it.
+- `complete(task)`: call every listener with `task`, in the order they subscribed.
 @@ starter
-import math
-
-
-def nearest(robots, task):
+class TaskManager:
     pass
 
 
-def most_battery(robots, task):
-    pass
-
-
-class Dispatcher:
-    pass
-
-
-robots = [{"id": "R1", "pos": (0, 0), "battery": 30},
-          {"id": "R2", "pos": (9, 9), "battery": 95}]
-d = Dispatcher(nearest)
-print(d.assign(robots, {"pos": (1, 1)}))   # R1
+manager = TaskManager()
+manager.subscribe(lambda task: print("email:", task))
+manager.subscribe(lambda task: print("dashboard:", task))
+manager.complete("T1")   # email: T1, then dashboard: T1
 @@ tests
-ROBOTS = [
-    {"id": "R1", "pos": (0, 0), "battery": 30},
-    {"id": "R2", "pos": (9, 9), "battery": 95},
-    {"id": "R3", "pos": (4, 4), "battery": 60},
-]
-
-def test_nearest():
-    assert nearest(ROBOTS, {"pos": (5, 5)})["id"] == "R3"
-
-def test_most_battery():
-    assert most_battery(ROBOTS, {"pos": (0, 0)})["id"] == "R2"
-
-def test_dispatcher_uses_given_strategy():
-    assert Dispatcher(nearest).assign(ROBOTS, {"pos": (1, 1)}) == "R1"
-
-def test_strategy_can_be_swapped():
-    d = Dispatcher(nearest)
-    d.set_strategy(most_battery)
-    assert d.assign(ROBOTS, {"pos": (1, 1)}) == "R2"
-
-def test_accepts_any_callable():
-    d = Dispatcher(lambda robots, task: robots[-1])
-    assert d.assign(ROBOTS, {"pos": (0, 0)}) == "R3"
-
-def test_no_robots_returns_none():
-    assert Dispatcher(nearest).assign([], {"pos": (0, 0)}) is None
-@@ solution
-import math
-
-
-def nearest(robots, task):
-    return min(robots, key=lambda r: math.dist(r["pos"], task["pos"]))
-
-
-def most_battery(robots, task):
-    return max(robots, key=lambda r: r["battery"])
-
-
-class Dispatcher:
-    def __init__(self, strategy):
-        self.strategy = strategy
-
-    def set_strategy(self, strategy):
-        self.strategy = strategy
-
-    def assign(self, robots, task):
-        if not robots:
-            return None
-        return self.strategy(robots, task)["id"]
-
-
-robots = [{"id": "R1", "pos": (0, 0), "battery": 30},
-          {"id": "R2", "pos": (9, 9), "battery": 95}]
-d = Dispatcher(nearest)
-print(d.assign(robots, {"pos": (1, 1)}))
-```
-
-```exercise
-title: Event bus (Observer)
-kind: build
-time: 12 min
-@@ prompt
-Build an `EventBus`:
-
-- `subscribe(event, handler)`: register a callable for an event name.
-- `unsubscribe(event, handler)`: remove it. Do nothing if it isn't registered.
-- `publish(event, payload)`: call every handler for that event **in subscription order** with `payload`, and return how many handlers were called. Publishing an event nobody listens to returns `0`.
-- Separate buses must not share subscribers.
-@@ starter
-class EventBus:
-    pass
-
-
-bus = EventBus()
-bus.subscribe("task_done", lambda p: print("email:", p))
-bus.subscribe("task_done", lambda p: print("dashboard:", p))
-print(bus.publish("task_done", "T1"))   # prints twice, then 2
-@@ tests
-def test_publish_calls_handlers_in_order():
-    bus, seen = EventBus(), []
-    bus.subscribe("done", lambda p: seen.append(("a", p)))
-    bus.subscribe("done", lambda p: seen.append(("b", p)))
-    assert bus.publish("done", "T1") == 2
+def test_listeners_called_in_order():
+    manager, seen = TaskManager(), []
+    manager.subscribe(lambda t: seen.append(("a", t)))
+    manager.subscribe(lambda t: seen.append(("b", t)))
+    manager.complete("T1")
     assert seen == [("a", "T1"), ("b", "T1")]
 
-def test_events_are_separate():
-    bus, seen = EventBus(), []
-    bus.subscribe("done", seen.append)
-    bus.publish("failed", "T2")
+def test_unsubscribe():
+    manager, seen = TaskManager(), []
+    manager.subscribe(seen.append)
+    manager.unsubscribe(seen.append)
+    manager.complete("T1")
     assert seen == []
 
-def test_unknown_event_returns_zero():
-    assert EventBus().publish("nothing", None) == 0
+def test_no_listeners_is_fine():
+    TaskManager().complete("T1")
 
-def test_unsubscribe():
-    bus, seen = EventBus(), []
-    bus.subscribe("done", seen.append)
-    bus.unsubscribe("done", seen.append)
-    bus.unsubscribe("done", print)        # not registered: no error
-    bus.unsubscribe("never", print)
-    assert bus.publish("done", "x") == 0 and seen == []
-
-def test_buses_are_independent():
-    a, b = EventBus(), EventBus()
-    a.subscribe("done", print)
-    assert b.publish("done", "x") == 0
+def test_managers_are_independent():
+    a, b, seen = TaskManager(), TaskManager(), []
+    a.subscribe(seen.append)
+    b.complete("T1")
+    assert seen == []
 @@ solution
-from collections import defaultdict
-
-
-class EventBus:
+class TaskManager:
     def __init__(self):
-        self._handlers = defaultdict(list)
+        self.listeners = []
 
-    def subscribe(self, event, handler):
-        self._handlers[event].append(handler)
+    def subscribe(self, listener):
+        self.listeners.append(listener)
 
-    def unsubscribe(self, event, handler):
-        if handler in self._handlers.get(event, []):
-            self._handlers[event].remove(handler)
+    def unsubscribe(self, listener):
+        self.listeners.remove(listener)
 
-    def publish(self, event, payload):
-        handlers = list(self._handlers.get(event, []))
-        for handler in handlers:
-            handler(payload)
-        return len(handlers)
+    def complete(self, task):
+        for listener in self.listeners:
+            listener(task)
 
 
-bus = EventBus()
-bus.subscribe("task_done", lambda p: print("email:", p))
-bus.subscribe("task_done", lambda p: print("dashboard:", p))
-print(bus.publish("task_done", "T1"))
-```
-
-```exercise
-title: Factory with a registration decorator
-kind: build
-time: 15 min
-@@ prompt
-Combine two patterns. Write a decorator `register(kind)` that adds a class to the `ROBOT_TYPES` dict under `kind` and returns the class unchanged. Then write `create_robot(kind, **kwargs)`, which builds the registered class with `kwargs`. Unknown kinds raise `ValueError` with a message that **lists the available kinds**.
-
-New robot types can now be added without touching the factory.
-@@ starter
-ROBOT_TYPES = {}
-
-
-def register(kind):
-    pass
-
-
-def create_robot(kind, **kwargs):
-    pass
-
-
-@register("forklift")
-class Forklift:
-    def __init__(self, max_load=500):
-        self.max_load = max_load
-
-
-@register("drone")
-class Drone:
-    def __init__(self, altitude=10):
-        self.altitude = altitude
-
-
-print(create_robot("drone", altitude=30).altitude)   # 30
-@@ tests
-def test_classes_are_registered():
-    assert ROBOT_TYPES == {"forklift": Forklift, "drone": Drone}
-
-def test_decorator_returns_the_class():
-    assert Forklift().max_load == 500
-
-def test_create_passes_kwargs():
-    d = create_robot("drone", altitude=30)
-    assert isinstance(d, Drone) and d.altitude == 30
-
-def test_unknown_kind_lists_options():
-    with raises(ValueError) as err:
-        create_robot("submarine")
-    message = str(err.value)
-    assert "drone" in message and "forklift" in message
-
-def test_new_types_plug_in():
-    @register("cart")
-    class Cart:
-        pass
-    assert isinstance(create_robot("cart"), Cart)
-@@ solution
-ROBOT_TYPES = {}
-
-
-def register(kind):
-    def decorator(cls):
-        ROBOT_TYPES[kind] = cls
-        return cls
-    return decorator
-
-
-def create_robot(kind, **kwargs):
-    if kind not in ROBOT_TYPES:
-        raise ValueError(f"unknown robot {kind!r}; available: {', '.join(sorted(ROBOT_TYPES))}")
-    return ROBOT_TYPES[kind](**kwargs)
-
-
-@register("forklift")
-class Forklift:
-    def __init__(self, max_load=500):
-        self.max_load = max_load
-
-
-@register("drone")
-class Drone:
-    def __init__(self, altitude=10):
-        self.altitude = altitude
-
-
-print(create_robot("drone", altitude=30).altitude)
+manager = TaskManager()
+manager.subscribe(lambda task: print("email:", task))
+manager.subscribe(lambda task: print("dashboard:", task))
+manager.complete("T1")
 @@ hint
-A class decorator is just a function that receives the class. `register(kind)` returns that function, which stores `cls` in the dict and returns `cls`.
-```
-
-```exercise
-title: Order state machine
+Keep a list of listeners on `self`, created in `__init__`. `complete()` loops over it and calls each one.
+@@@
+title: Vendor robot adapter
 kind: build
-time: 12 min
+time: 6 min
 @@ prompt
-An order moves through `pending → paid → shipped → delivered`. It can be `cancelled` from `pending` or `paid` only. Implement `Order` with:
-
-- `state` starting at `"pending"`
-- `advance(new_state)`: change state if allowed, otherwise raise `ValueError` and leave the state unchanged
-- `history`: the list of states visited, starting with `["pending"]`
-
-Use a transition table, not a chain of `if`s.
+Your code calls `robot.move(meters)` and reads `robot.battery`. A vendor's robot only has `move_cm(cm)` and `get_charge()`. Write `VendorAdapter` so the vendor robot fits your code.
 @@ starter
-TRANSITIONS = {
-    # "pending": {...},
-}
+class VendorRobot:
+    def __init__(self):
+        self.charge = 90
+
+    def move_cm(self, cm):
+        return f"moved {cm} cm"
+
+    def get_charge(self):
+        return self.charge
 
 
-class Order:
+class VendorAdapter:
     pass
 
 
-o = Order()
-o.advance("paid")
-o.advance("shipped")
-print(o.state, o.history)   # shipped ['pending', 'paid', 'shipped']
+robot = VendorAdapter(VendorRobot())
+print(robot.move(2))   # moved 200 cm
+print(robot.battery)   # 90
 @@ tests
-def test_happy_path():
-    o = Order()
-    for s in ["paid", "shipped", "delivered"]:
-        o.advance(s)
-    assert o.state == "delivered"
-    assert o.history == ["pending", "paid", "shipped", "delivered"]
+def test_move_converts_meters():
+    assert VendorAdapter(VendorRobot()).move(2) == "moved 200 cm"
 
-def test_cannot_skip_states():
-    o = Order()
-    with raises(ValueError):
-        o.advance("shipped")
-    assert o.state == "pending" and o.history == ["pending"]
+def test_battery_reads_vendor_charge():
+    vendor = VendorRobot()
+    vendor.charge = 40
+    assert VendorAdapter(vendor).battery == 40
 
-def test_cancel_allowed_before_shipping():
-    o = Order()
-    o.advance("paid")
-    o.advance("cancelled")
-    assert o.state == "cancelled"
-
-def test_cancel_not_allowed_after_shipping():
-    o = Order()
-    o.advance("paid")
-    o.advance("shipped")
-    with raises(ValueError):
-        o.advance("cancelled")
-
-def test_final_states_have_no_exits():
-    o = Order()
-    o.advance("cancelled")
-    with raises(ValueError):
-        o.advance("paid")
-
-def test_orders_have_separate_history():
-    a, b = Order(), Order()
-    a.advance("paid")
-    assert b.history == ["pending"]
+def test_works_in_your_code():
+    def go(robot):
+        return robot.move(1)
+    assert go(VendorAdapter(VendorRobot())) == "moved 100 cm"
 @@ solution
-TRANSITIONS = {
-    "pending": {"paid", "cancelled"},
-    "paid": {"shipped", "cancelled"},
-    "shipped": {"delivered"},
-    "delivered": set(),
-    "cancelled": set(),
-}
-
-
-class Order:
+class VendorRobot:
     def __init__(self):
-        self.state = "pending"
-        self.history = ["pending"]
+        self.charge = 90
 
-    def advance(self, new_state):
-        if new_state not in TRANSITIONS[self.state]:
-            raise ValueError(f"cannot go from {self.state} to {new_state}")
-        self.state = new_state
-        self.history.append(new_state)
+    def move_cm(self, cm):
+        return f"moved {cm} cm"
+
+    def get_charge(self):
+        return self.charge
 
 
-o = Order()
-o.advance("paid")
-o.advance("shipped")
-print(o.state, o.history)
+class VendorAdapter:
+    def __init__(self, robot):
+        self.robot = robot
+
+    def move(self, meters):
+        return self.robot.move_cm(meters * 100)
+
+    @property
+    def battery(self):
+        return self.robot.get_charge()
+
+
+robot = VendorAdapter(VendorRobot())
+print(robot.move(2))
+print(robot.battery)
+@@ hint
+Store the vendor robot in `__init__`. `move()` converts meters to centimetres, and a `battery` property calls `get_charge()`.
 ```
-
-## Recap
-
-- **Strategy:** pass the behaviour in. **Factory:** one place decides which class to build.
-- **Dependency injection:** pass collaborators in, and tests pass fakes.
-- **Decorator:** `wrapper(*args, **kwargs)` plus `functools.wraps`; add an outer layer for arguments.
-- **Observer:** a list (or dict of lists) of callables to notify.
-- **State machine:** a transition table plus one check.
-- Always explain the **problem** before naming the pattern.

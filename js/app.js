@@ -6,7 +6,7 @@ const PAGES = [
     { slug: '', file: 'content/home.md', nav: 'Overview' },
     { slug: 'day-1', file: 'content/day-1.md', day: 1, nav: 'Data structures', time: '~2 h', blurb: 'Stack, queue, heap, dict, set, grouping and dataclass, and their Big-O.' },
     { slug: 'day-2', file: 'content/day-2.md', day: 2, nav: 'Object-oriented programming', time: '~2 h', blurb: 'Classes, encapsulation, inheritance, abstraction, polymorphism, composition, dunder methods.' },
-    { slug: 'day-3', file: 'content/day-3.md', day: 3, nav: 'Design patterns', time: '~2.5 h', blurb: 'Strategy, Factory, Observer, Decorator, DI, Adapter, State, Singleton.' },
+    { slug: 'day-3', file: 'content/day-3.md', day: 3, nav: 'Design patterns', time: '~2 h', blurb: 'Strategy, Factory, Dependency injection, Decorator, Observer, Adapter, Singleton.' },
     { slug: 'day-4', file: 'content/day-4.md', day: 4, nav: 'Build a system', time: '~3 h', blurb: 'Build a warehouse task manager step by step, then from scratch.' },
     { slug: 'day-5', file: 'content/day-5.md', day: 5, nav: 'Debugging', time: '~2.5 h', blurb: 'The 15 bugs interviewers plant, and a repeatable review process.' },
     { slug: 'day-6', file: 'content/day-6.md', day: 6, nav: 'Pythonic code & testing', time: '~2.5 h', blurb: 'Comprehensions, generators, context managers, exceptions, pytest, quick-fire Qs.' },

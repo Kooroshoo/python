@@ -21,7 +21,7 @@ Most interview code is a handful of small classes. Learn to write them cleanly, 
 
 ### Class: a blueprint for objects
 
-A class describes what an object stores and does. Each object made from it has its own data.
+A class is a blueprint. An object is an instance created from that blueprint.
 
 #### Using a class
 
@@ -29,51 +29,67 @@ A class describes what an object stores and does. Each object made from it has i
 class Robot:
     def __init__(self, robot_id):
         self.id = robot_id
-        self.position = (0, 0)
 
-    def move_to(self, position):
-        self.position = position
+    def start(self):
+        return f"{self.id} started"
 
-r1 = Robot("R1")
-r2 = Robot("R2")
-r1.move_to((2, 3))
+robot = Robot("R1")
 
-print(r1.position)   # (2, 3)
-print(r2.position)   # (0, 0)
+print(robot.id)        # R1
+print(robot.start())   # R1 started
 ```
 
-`__init__` sets up each new object, and `self` is the object the method was called on.
+`__init__` sets up each new object. `self` is the object itself.
 
 ---
 
 ### Encapsulation: protect the data
 
-An object guards its own data, so it can't end up in an invalid state.
+Encapsulation hides an object's data and only lets it change through its own methods.
 
-#### Using `@property`
+#### Using an underscore
 
 ```python
 class Robot:
     def __init__(self):
-        self._battery = 100
+        self._load = 0
 
-    @property
-    def battery(self):
-        return self._battery
+    def get_load(self):
+        return self._load
 
-    @battery.setter
-    def battery(self, value):
-        if not 0 <= value <= 100:
-            raise ValueError("battery must be 0-100")
-        self._battery = value
+    def set_load(self, value):
+        self._load = value
 
-r = Robot()
-r.battery = 50
-print(r.battery)   # 50
-r.battery = 150    # ValueError: battery must be 0-100
+robot = Robot()
+robot.set_load(5)
+
+print(robot.get_load())   # 5
 ```
 
-The underscore in `_battery` means "internal". The setter checks every change.
+Python has no private variables. `_load` is private only by convention: outside code can still change it.
+
+#### Using `@property` (preferred)
+
+```python
+class Robot:
+    def __init__(self):
+        self._load = 0
+
+    @property
+    def load(self):
+        return self._load
+
+    @load.setter
+    def load(self, value):
+        self._load = value
+
+robot = Robot()
+robot.load = 5
+
+print(robot.load)   # 5
+```
+
+`@property` replaces `get_load()` and `@load.setter` replaces `set_load()`: use `robot.load` like an attribute.
 
 ---
 

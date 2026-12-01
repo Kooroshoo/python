@@ -608,9 +608,11 @@ title: Robot types
 kind: build
 time: 12 min
 @@ prompt
-Make `Robot` abstract with an abstract `speed()` method. Add `Forklift` (speed `1.5`) and `Drone` (speed `5.0`).
+Every robot type must report its speed:
 
-Then write `fastest(robots)`: return the fastest robot, or `None` for an empty list, **without checking types**.
+- Make `Robot` an abstract class with an abstract `speed()` method.
+- Create `Forklift` and `Drone` subclasses whose `speed()` returns `1.5` and `5.0`.
+- Write `fastest(robots)`: return the fastest robot, or `None` if the list is empty. It should work for any robot type, without type checks.
 @@ starter
 from abc import ABC, abstractmethod
 
@@ -801,59 +803,6 @@ print(tasks)
 print(Task("T1", 9) in tasks)
 @@ hint
 `{self.id!r}` adds the quotes around the ID. `in` and `list.remove()` both use `__eq__`.
-@@@
-title: Robots from data
-kind: build
-time: 8 min
-@@ prompt
-Robots arrive as dicts like `{"id": "R1", "battery": 80}`. Add to `Robot`:
-
-- `is_valid_id(robot_id)`: a `@staticmethod`. Valid IDs start with `"R"`.
-- `from_dict(data)`: a `@classmethod` that builds a robot. Raise `ValueError` for an invalid ID.
-@@ starter
-class Robot:
-    def __init__(self, robot_id, battery):
-        self.id = robot_id
-        self.battery = battery
-
-
-robot = Robot.from_dict({"id": "R1", "battery": 80})
-print(robot.id, robot.battery)   # R1 80
-print(Robot.is_valid_id("X9"))   # False
-@@ tests
-def test_from_dict_builds_a_robot():
-    r = Robot.from_dict({"id": "R1", "battery": 80})
-    assert (r.id, r.battery) == ("R1", 80)
-
-def test_is_valid_id():
-    assert Robot.is_valid_id("R2") is True
-    assert Robot.is_valid_id("X9") is False
-
-def test_from_dict_rejects_invalid_id():
-    with raises(ValueError):
-        Robot.from_dict({"id": "X9", "battery": 50})
-@@ solution
-class Robot:
-    def __init__(self, robot_id, battery):
-        self.id = robot_id
-        self.battery = battery
-
-    @staticmethod
-    def is_valid_id(robot_id):
-        return robot_id.startswith("R")
-
-    @classmethod
-    def from_dict(cls, data):
-        if not cls.is_valid_id(data["id"]):
-            raise ValueError(f"invalid id: {data['id']}")
-        return cls(data["id"], data["battery"])
-
-
-robot = Robot.from_dict({"id": "R1", "battery": 80})
-print(robot.id, robot.battery)
-print(Robot.is_valid_id("X9"))
-@@ hint
-Inside `from_dict`, check the ID with `cls.is_valid_id(...)` first, then `return cls(...)`.
 @@@
 title: Fix the robot fleet
 kind: fix

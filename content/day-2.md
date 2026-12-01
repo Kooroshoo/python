@@ -95,7 +95,7 @@ print(robot.load)   # 5
 
 ### Inheritance: reuse a parent
 
-A child class gets everything from its parent, and can add or change behaviour.
+Inheritance lets a child class reuse attributes and methods from a parent class.
 
 #### Using a subclass
 
@@ -108,29 +108,17 @@ class Robot:
         return f"{self.id} started"
 
 class Drone(Robot):
-    pass
-
-d = Drone("D1")
-print(d.start())   # D1 started
-```
-
-#### Calling `super().__init__()`
-
-```python
-class Robot:
-    def __init__(self, robot_id):
-        self.id = robot_id
-
-class Drone(Robot):
     def __init__(self, robot_id, altitude):
         super().__init__(robot_id)
         self.altitude = altitude
 
 d = Drone("D1", 30)
-print(d.id, d.altitude)   # D1 30
+
+print(d.start())    # D1 started
+print(d.altitude)   # 30
 ```
 
-If a child defines its own `__init__`, it must call `super().__init__()`, or the parent's attributes are never set.
+`super().__init__()` calls the parent's `__init__`. You only need it when the child has its own `__init__`.
 
 ---
 

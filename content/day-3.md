@@ -652,9 +652,10 @@ title: Testable task service
 kind: build
 time: 8 min
 @@ prompt
-`TaskService` saves every task to the production database. You've been asked to unit-test `add()`, but right now every test run would write real data.
+`TaskService` always writes to the production database, so you can't test it without touching real data.
 
-Change `TaskService` so a test can give it a stand-in database. Then write a `FakeDatabase` that keeps saved tasks in a `saved` list instead.
+- Change `TaskService` so a test can pass in its own database.
+- Write a `FakeDatabase` that stores saved tasks in a `saved` list.
 @@ starter
 class Database:
     def save(self, task):
@@ -729,114 +730,89 @@ Pass the database into `__init__` instead of creating it there. `FakeDatabase` o
 It passes the real database in: `TaskService(Database())`. `TaskService` itself never changes; only the caller decides which database it gets.
 </details>
 @@@
-title: Retry decorator
+title: Rounded results
 kind: build
-time: 12 min
+time: 6 min
 @@ prompt
-Scanners sometimes fail. Write a `@retry` decorator:
+Distance calculations return long floats like `2.23606797`. Write a `@rounded` decorator:
 
-- Call the function up to **3** times, and return the first successful result.
-- If all 3 attempts fail, raise the last error.
-- Keep the function's name with `functools.wraps`.
+- It rounds the function's result to 2 decimals.
+- It passes all arguments through.
+- It keeps the function's name with `functools.wraps`.
 @@ starter
 import functools
 
 
-def retry(func):
+def rounded(func):
     pass
 
 
-attempts = 0
+@rounded
+def distance(a, b):
+    return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
 
-@retry
-def scan():
-    global attempts
-    attempts += 1
-    if attempts < 3:
-        raise ConnectionError("scanner timeout")
-    return "scanned"
-
-print(scan(), "after", attempts, "attempts")   # scanned after 3 attempts
+print(distance((0, 0), (1, 2)))   # 2.24
 @@ tests
-def make_flaky(fail_times, exc=ConnectionError):
-    calls = []
-    def scan(shelf, fast=False):
-        calls.append(shelf)
-        if len(calls) <= fail_times:
-            raise exc("boom")
-        return (shelf, fast)
-    return scan, calls
-
-def test_returns_after_failures():
-    scan, calls = make_flaky(2)
-    assert retry(scan)("A1") == ("A1", False)
-    assert len(calls) == 3
-
-def test_stops_after_success():
-    scan, calls = make_flaky(0)
-    retry(scan)("A1")
-    assert len(calls) == 1
-
-def test_raises_after_three_failures():
-    scan, calls = make_flaky(10, ValueError)
-    with raises(ValueError):
-        retry(scan)("A1")
-    assert len(calls) == 3
+def test_rounds_result():
+    @rounded
+    def pi():
+        return 3.14159
+    assert pi() == 3.14
 
 def test_passes_arguments():
-    scan, _ = make_flaky(0)
-    assert retry(scan)("A1", fast=True) == ("A1", True)
+    @rounded
+    def divide(a, b=1):
+        return a / b
+    assert divide(10, b=3) == 3.33
+
+def test_calls_the_function_once():
+    calls = []
+    @rounded
+    def measure():
+        calls.append(1)
+        return 1.005
+    measure()
+    assert len(calls) == 1
 
 def test_keeps_function_name():
-    scan, _ = make_flaky(0)
-    assert retry(scan).__name__ == "scan"
+    @rounded
+    def distance():
+        return 1.0
+    assert distance.__name__ == "distance"
 @@ solution
 import functools
 
 
-def retry(func):
+def rounded(func):
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
-        for attempt in range(3):
-            try:
-                return func(*args, **kwargs)
-            except Exception as error:
-                last_error = error
-        raise last_error
+        return round(func(*args, **kwargs), 2)
     return wrapper
 
 
-attempts = 0
+@rounded
+def distance(a, b):
+    return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
 
-@retry
-def scan():
-    global attempts
-    attempts += 1
-    if attempts < 3:
-        raise ConnectionError("scanner timeout")
-    return "scanned"
-
-print(scan(), "after", attempts, "attempts")
+print(distance((0, 0), (1, 2)))
 @@ hint
-Inside `wrapper`, loop 3 times: `try: return func(*args, **kwargs)`, and in `except`, remember the error. After the loop, `raise` it.
+Same shape as `@log` in the lesson. Inside `wrapper`, call `func(*args, **kwargs)` and return `round(result, 2)`.
 @@ followup
-<details><summary>How would you make the number of attempts configurable, like <code>@retry(5)</code>?</summary>
+<details><summary>How would you write a <code>@retry</code> decorator that tries a failing function again?</summary>
 
-Add one more layer: `retry(times)` returns the decorator.
+Same shape, plus `try/except` (Day 6): try twice and ignore the error, then make a final call so its error reaches the caller.
 
 ~~~python
-def retry(times):
-    def decorator(func):
-        @functools.wraps(func)
-        def wrapper(*args, **kwargs):
-            for attempt in range(times):
-                try:
-                    return func(*args, **kwargs)
-                except Exception as error:
-                    last_error = error
-            raise last_error
-        return wrapper
-    return decorator
+def retry(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        for attempt in range(2):
+            try:
+                return func(*args, **kwargs)
+            except Exception:
+                pass
+        return func(*args, **kwargs)
+    return wrapper
 ~~~
 </details>
 @@@

@@ -264,71 +264,192 @@ A classmethod creates objects, like a second constructor. A staticmethod is a he
 ## Exercises
 
 ```quiz
+? What happens?
+~~~
+class Robot:
+    def name():
+        return "R1"
+
+robot = Robot()
+print(robot.name())
+~~~
+- `R1`
+- `None`
+* `TypeError`
+- `AttributeError`
+> Python passes the object as the first argument, so `name()` gets 1 argument but takes 0. Every method needs `self`.
+
+? `load` is a `@property`. What does `print(robot.load())` do?
+- Prints the load
+- Prints `None`
+* `TypeError: 'int' object is not callable`
+- `AttributeError`
+> A property is read like an attribute, without `()`: `robot.load` already returns the value.
+
+? What happens when you run `robot.load = 5`?
+~~~
+class Robot:
+    def __init__(self):
+        self._load = 0
+
+    @property
+    def load(self):
+        return self._load
+
+    @load.setter
+    def load(self, value):
+        self.load = value
+~~~
+- `_load` becomes `5`
+- Nothing; the value is ignored
+* `RecursionError`
+- `AttributeError`
+> `self.load = value` calls the setter again, forever. The setter must write to `self._load`.
+
 ? What is printed?
 ~~~
 class Robot:
-    tasks = []
-    def add(self, t):
-        self.tasks.append(t)
+    def __init__(self, robot_id):
+        self.id = robot_id
 
-a, b = Robot(), Robot()
-a.add("T1")
-print(b.tasks)
+    def start(self):
+        return f"{self.id} started"
+
+class Drone(Robot):
+    def start(self):
+        return super().start() + " and flying"
+
+print(Drone("D1").start())
 ~~~
-- `[]`
-* `['T1']`
+- `D1 started`
+- `and flying`
+* `D1 started and flying`
+- `RecursionError`
+> `super().start()` runs the parent's version, and `Drone` adds to it.
+
+? What happens?
+~~~
+class Robot:
+    def __init__(self, robot_id):
+        self.id = robot_id
+
+class Drone(Robot):
+    def __init__(self, robot_id, altitude):
+        self.altitude = altitude
+
+drone = Drone("D1", 30)
+print(drone.id)
+~~~
+- `D1`
+- `None`
+* `AttributeError`
+- `30`
+> `Drone`'s `__init__` replaces `Robot`'s, so `self.id` is never set. Call `super().__init__(robot_id)` first.
+
+? With `class Drone(Robot)`, what does `isinstance(Drone("D1"), Robot)` return?
+* `True`
+- `False`
+- `TypeError`
+- It depends on `__init__`
+> A `Drone` **is a** `Robot`, so it passes any check or function that expects a `Robot`.
+
+? What happens?
+~~~
+class Robot(ABC):
+    @abstractmethod
+    def speed(self):
+        pass
+
+class Forklift(Robot):
+    pass
+
+Forklift()
+~~~
+- It creates a `Forklift` whose `speed()` returns `None`
+* `TypeError`, because `Forklift` doesn't implement `speed()`
+- `AttributeError` when `speed()` is called
+- Nothing; abstract methods are optional
+> A subclass must implement every abstract method before it can be created.
+
+? What is printed?
+~~~
+class Robot:
+    def speed(self):
+        return 1.0
+
+class Drone(Robot):
+    def speed(self):
+        return 5.0
+
+class Boat(Robot):
+    def sped(self):
+        return 3.0
+
+for robot in [Drone(), Boat()]:
+    print(robot.speed())
+~~~
+- `5.0`, then `3.0`
+* `5.0`, then `1.0`
+- `5.0`, then `AttributeError`
+- `1.0`, then `1.0`
+> `Boat` misspelled `speed`, so it silently uses `Robot`'s version. Making `speed()` abstract would catch this bug.
+
+? What is printed?
+~~~
+class Battery:
+    def __init__(self):
+        self.level = 100
+
+class Robot:
+    def __init__(self, battery=Battery()):
+        self.battery = battery
+
+a = Robot()
+b = Robot()
+a.battery.level -= 30
+print(b.battery.level)
+~~~
+- `100`
+* `70`
+- `30`
 - `AttributeError`
-- `None`
-> `tasks` is a class attribute: one list shared by every instance. Create it in `__init__` as `self.tasks = []`.
+> The default `Battery()` is created once, when the class is defined, so every robot shares it. Create it inside `__init__`: `self.battery = Battery()`.
 
-? A `Drone(Robot)` defines its own `__init__` but forgets `super().__init__(...)`. What happens?
-- Python calls the parent `__init__` automatically
-* Attributes set in `Robot.__init__` (like `self.id`) are missing, so using them raises `AttributeError`
-- It raises `TypeError` when the class is defined
-- Nothing; inheritance copies the attributes anyway
-> Python only runs the child's `__init__`. The parent's only runs if you call it.
+? `Task` defines `__eq__` to compare IDs. What is printed?
+~~~
+tasks = [Task("T1", 5)]
+print(Task("T1", 9) in tasks)
+~~~
+* `True`
+- `False`
+- `TypeError`
+- `KeyError`
+> `in` uses `__eq__`, so a different object with the same ID counts as found.
 
-? Which decorator fits an alternative constructor like `Robot.from_dict(data)`?
-- `@staticmethod`
-* `@classmethod`
-- `@property`
-- `@abstractmethod`
-> A classmethod receives `cls`, so it works for subclasses too: `return cls(...)`.
+? `Robot.from_dict(data)` is called before any robot exists. Why can't it be a normal method?
+- Normal methods can't take a dict
+* A normal method needs an existing object as `self`
+- Normal methods can't return objects
+- It could be; `@classmethod` is just style
+> There's no robot yet, so there's nothing to pass as `self`. A classmethod receives the class (`cls`) instead and creates the object.
 
-? You define `__eq__` on a class but not `__hash__`. What happens to `{obj}`?
-- It works as before
-- Python uses `id()` for hashing
-* `TypeError: unhashable type`, because defining `__eq__` sets `__hash__` to `None`
-- It silently deduplicates by `__eq__`
-> Equal objects must have equal hashes, so Python removes the default hash. Add `__hash__` based on the same fields.
+? What happens?
+~~~
+class Robot:
+    def __init__(self, robot_id):
+        self.id = robot_id
 
-? What should `__eq__` return when `other` is a different, unrelated type?
-- `False`, after raising a warning
-- It should raise `TypeError`
-* `NotImplemented`
-- `None`
-> `NotImplemented` lets Python try the reverse comparison and then fall back to `False`. Accessing `other.id` blindly would crash.
+    @staticmethod
+    def describe():
+        return f"Robot {self.id}"
 
-? "A `Robot` has a `Battery`." Which design does this describe?
-- Inheritance
-* Composition
-- Polymorphism
-- Abstraction
-> "Has-a" is composition: the robot holds a battery object. "Is-a" would be inheritance.
-
-? Why use an abstract base class with `@abstractmethod`?
-- To make methods run faster
-- To allow multiple inheritance
-* To force subclasses to implement required methods; the base class can't be instantiated
-- To make attributes private
-> Instantiating a class with unimplemented abstract methods raises `TypeError`.
-
-? What does `@property` give you?
-* Attribute-style access (`r.battery`) backed by a method, optionally with a validating setter
-- A private attribute that can't be accessed from outside
-- A class-level constant
-- Automatic type checking
-> Python has no true privacy. `@property` is about a clean interface and validation.
+print(Robot("R1").describe())
+~~~
+- `Robot R1`
+- `Robot None`
+* `NameError: name 'self' is not defined`
+- `TypeError`
+> A staticmethod gets no `self`, so it can't read the object's data. Use a normal method when you need `self`.
 ```
 
 ```drill

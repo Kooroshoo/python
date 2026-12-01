@@ -492,7 +492,7 @@ function buildQuiz(text, ctx) {
         const q = qs[qi];
         const box = h('div', 'q');
         box.append(h('div', 'q-text', plainMd.parseInline(q.q)));
-        if (q.code.length) box.append(new CodeBox(q.code.join('\n'), { label: 'Python' }).el);
+        if (q.code.length) box.append(new CodeBox(q.code.join('\n'), { label: 'Python', runnable: false }).el);
         const opts = h('div', 'q-options');
         const explain = h('div', 'q-explain');
         explain.hidden = true;

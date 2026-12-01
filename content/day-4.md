@@ -44,7 +44,7 @@ class Rule:
 
 
 class Nearest:
-    """A Rule that picks the robot closest to the task's location."""
+    """Inherits from Rule. Picks the robot closest to the task's location."""
 
 
 # --- manager

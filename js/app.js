@@ -10,7 +10,7 @@ const PAGES = [
     { slug: 'day-4', file: 'content/day-4.md', day: 4, nav: 'Build a system', time: '~1 h', blurb: 'Build a warehouse task manager.' },
     { slug: 'day-5', file: 'content/day-5.md', day: 5, nav: 'Debugging', time: '~2 h', blurb: 'The bugs interviewers plant most often, and how to fix them.' },
     { slug: 'day-6', file: 'content/day-6.md', day: 6, nav: 'Pythonic code', time: '~2 h', blurb: 'Pythonic idioms, generators, context managers, exceptions, concurrency and pytest.' },
-    { slug: 'day-7', file: 'content/day-7.md', day: 7, nav: 'Mock interview', time: '5×60 min', blurb: 'Timed, realistic sessions: read, prioritise, fix, test, summarise.' },
+    { slug: 'day-7', file: 'content/day-7.md', day: 7, nav: 'Mock interview', time: '1 h', blurb: 'One realistic interview: fix a codebase, then extend it as new requirements arrive.' },
     { slug: 'cheatsheet', file: 'content/cheatsheet.md', nav: 'Python cheat sheet', ref: true },
 ];
 const DAYS = PAGES.filter(p => p.day);
@@ -915,7 +915,10 @@ function buildExercise(text, ctx) {
             const code = (n && stages[n - 1].solution) || s.solution;
             if (sol && !sol.hidden) { sol.hidden = true; return; }
             if (sol && solFor === n) { sol.hidden = false; return; }
-            if (!isDone(key) && !confirm('Give it a real try first: interviews reward the attempt. Show the solution anyway?')) return;
+            const warning = spec.kind === 'mock'
+                ? 'An interviewer wouldn\u2019t show you this. Finish the stages or let the timer run out first. Show the solution anyway?'
+                : 'Give it a real try first: interviews reward the attempt. Show the solution anyway?';
+            if (!isDone(key) && !confirm(warning)) return;
             const fresh = h('div', 'solution');
             fresh.append(h('div', 'solution-label', n ? `Reference solution · Stage ${n}` : 'Reference solution'), new CodeBox(code, { label: 'Python' }).el);
             if (s.notes) fresh.append(renderPlain(s.notes));

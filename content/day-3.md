@@ -466,87 +466,97 @@ print(b.debug)
 
 ```drill
 @@ title Code exercises
-title: Dispatch strategy
+title: Robot dispatcher
 kind: build
-time: 10 min
+time: 12 min
 @@ prompt
-Robots are dicts like `{"id": "R1", "pos": (0, 0), "battery": 80}`. Write two strategies and a function that uses them:
+This dispatcher chooses a robot for each task. The operations team keeps asking for new rules, and every rule adds another `elif` to `assign()`.
 
-- `nearest(robots, pos)`: the robot closest to `pos` (use `math.dist`).
-- `most_battery(robots, pos)`: the robot with the most battery.
-- `assign(robots, pos, strategy)`: the chosen robot's `id`, or `None` if there are no robots.
+Refactor it so a new rule can be added **without editing `assign()`**. Callers should pass the rule in, like `assign(robots, Nearest())`. Then add a third rule, `LeastBusy`, which chooses the robot with the fewest `tasks`.
 @@ starter
-import math
-
-
-def nearest(robots, pos):
-    pass
-
-
-def most_battery(robots, pos):
-    pass
-
-
-def assign(robots, pos, strategy):
-    pass
-
-
-robots = [{"id": "R1", "pos": (0, 0), "battery": 30},
-          {"id": "R2", "pos": (9, 9), "battery": 95}]
-
-print(assign(robots, (1, 1), nearest))        # R1
-print(assign(robots, (1, 1), most_battery))   # R2
-@@ tests
-ROBOTS = [{"id": "R1", "pos": (0, 0), "battery": 30},
-          {"id": "R2", "pos": (9, 9), "battery": 95}]
-
-def test_nearest():
-    assert assign(ROBOTS, (1, 1), nearest) == "R1"
-
-def test_most_battery():
-    assert assign(ROBOTS, (1, 1), most_battery) == "R2"
-
-def test_no_robots_returns_none():
-    assert assign([], (0, 0), nearest) is None
-
-def test_any_strategy_plugs_in():
-    def first(robots, pos):
-        return robots[0]
-    assert assign(ROBOTS, (9, 9), first) == "R1"
-@@ solution
-import math
-
-
-def nearest(robots, pos):
-    return min(robots, key=lambda r: math.dist(r["pos"], pos))
-
-
-def most_battery(robots, pos):
-    return max(robots, key=lambda r: r["battery"])
-
-
-def assign(robots, pos, strategy):
+def assign(robots, rule):
     if not robots:
         return None
-    return strategy(robots, pos)["id"]
+    if rule == "nearest":
+        best = min(robots, key=lambda r: r["distance"])
+    elif rule == "charged":
+        best = max(robots, key=lambda r: r["battery"])
+    return best["id"]
 
 
-robots = [{"id": "R1", "pos": (0, 0), "battery": 30},
-          {"id": "R2", "pos": (9, 9), "battery": 95}]
+robots = [{"id": "R1", "distance": 2, "battery": 30, "tasks": 3},
+          {"id": "R2", "distance": 8, "battery": 95, "tasks": 1},
+          {"id": "R3", "distance": 5, "battery": 60, "tasks": 0}]
 
-print(assign(robots, (1, 1), nearest))
-print(assign(robots, (1, 1), most_battery))
+print(assign(robots, Nearest()))       # R1
+print(assign(robots, MostCharged()))   # R2
+print(assign(robots, LeastBusy()))     # R3
+@@ tests
+ROBOTS = [{"id": "R1", "distance": 2, "battery": 30, "tasks": 3},
+          {"id": "R2", "distance": 8, "battery": 95, "tasks": 1},
+          {"id": "R3", "distance": 5, "battery": 60, "tasks": 0}]
+
+def test_nearest():
+    assert assign(ROBOTS, Nearest()) == "R1"
+
+def test_most_charged():
+    assert assign(ROBOTS, MostCharged()) == "R2"
+
+def test_least_busy():
+    assert assign(ROBOTS, LeastBusy()) == "R3"
+
+def test_no_robots_returns_none():
+    assert assign([], Nearest()) is None
+
+def test_new_rules_plug_in_without_editing_assign():
+    class Last:
+        def pick(self, robots):
+            return robots[-1]
+    assert assign(ROBOTS, Last()) == "R3"
+@@ solution
+class Nearest:
+    def pick(self, robots):
+        return min(robots, key=lambda r: r["distance"])
+
+
+class MostCharged:
+    def pick(self, robots):
+        return max(robots, key=lambda r: r["battery"])
+
+
+class LeastBusy:
+    def pick(self, robots):
+        return min(robots, key=lambda r: r["tasks"])
+
+
+def assign(robots, rule):
+    if not robots:
+        return None
+    return rule.pick(robots)["id"]
+
+
+robots = [{"id": "R1", "distance": 2, "battery": 30, "tasks": 3},
+          {"id": "R2", "distance": 8, "battery": 95, "tasks": 1},
+          {"id": "R3", "distance": 5, "battery": 60, "tasks": 0}]
+
+print(assign(robots, Nearest()))
+print(assign(robots, MostCharged()))
+print(assign(robots, LeastBusy()))
 @@ hint
-`min(robots, key=lambda r: math.dist(r["pos"], pos))` finds the nearest. In `assign`, check for an empty list first, then call `strategy(robots, pos)`.
+Give each rule its own class with the same method, for example `pick(robots)`. Then `assign()` just calls `rule.pick(robots)`, whatever the rule is.
+@@ followup
+<details><summary>Could the rules be plain functions instead of classes?</summary>
+
+Yes: `assign(robots, nearest)` and `rule(robots)` work just as well. Classes are worth it when a rule needs settings, like `MinBattery(20)`.
+</details>
 @@@
 title: Robot factory
 kind: build
-time: 8 min
+time: 10 min
 @@ prompt
-Build a factory for robot types, using a dict instead of `if/elif`:
+Robots are created from config names like `"drone"`, and the same `if/elif` is copied everywhere a robot is built. Adding a robot type means finding and editing every copy.
 
-- `register(kind, cls)`: add a robot type.
-- `create_robot(kind)`: return a **new** robot of that type.
+Move robot creation into a `RobotFactory` with `register(kind, cls)` and `create(kind)`, so new types are added in one place. Then add a `Boat` with a speed of `3.0`.
 @@ starter
 class Forklift:
     def speed(self):
@@ -558,33 +568,51 @@ class Drone:
         return 5.0
 
 
-ROBOTS = {}
+def load_robot(kind):
+    if kind == "forklift":
+        return Forklift()
+    elif kind == "drone":
+        return Drone()
 
 
-def register(kind, cls):
-    pass
+def add_spare(kind):
+    if kind == "forklift":
+        return Forklift()
+    elif kind == "drone":
+        return Drone()
 
 
-def create_robot(kind):
-    pass
-
-
-register("forklift", Forklift)
-register("drone", Drone)
-print(create_robot("drone").speed())   # 5.0
+factory = RobotFactory()
+factory.register("forklift", Forklift)
+factory.register("drone", Drone)
+factory.register("boat", Boat)
+print(factory.create("boat").speed())   # 3.0
 @@ tests
-def test_creates_registered_type():
-    assert isinstance(create_robot("drone"), Drone)
-    assert isinstance(create_robot("forklift"), Forklift)
+def make_factory():
+    factory = RobotFactory()
+    factory.register("forklift", Forklift)
+    factory.register("drone", Drone)
+    return factory
+
+def test_creates_registered_types():
+    factory = make_factory()
+    assert isinstance(factory.create("drone"), Drone)
+    assert isinstance(factory.create("forklift"), Forklift)
 
 def test_each_call_creates_a_new_robot():
-    assert create_robot("drone") is not create_robot("drone")
+    factory = make_factory()
+    assert factory.create("drone") is not factory.create("drone")
 
-def test_new_types_plug_in():
-    class Boat:
-        pass
-    register("boat", Boat)
-    assert isinstance(create_robot("boat"), Boat)
+def test_boat():
+    factory = make_factory()
+    factory.register("boat", Boat)
+    assert factory.create("boat").speed() == 3.0
+
+def test_factories_are_independent():
+    a, b = RobotFactory(), RobotFactory()
+    a.register("robot", Drone)
+    b.register("robot", Forklift)
+    assert isinstance(a.create("robot"), Drone)
 @@ solution
 class Forklift:
     def speed(self):
@@ -596,35 +624,41 @@ class Drone:
         return 5.0
 
 
-ROBOTS = {}
+class Boat:
+    def speed(self):
+        return 3.0
 
 
-def register(kind, cls):
-    ROBOTS[kind] = cls
+class RobotFactory:
+    def __init__(self):
+        self.robots = {}
+
+    def register(self, kind, cls):
+        self.robots[kind] = cls
+
+    def create(self, kind):
+        return self.robots[kind]()
 
 
-def create_robot(kind):
-    return ROBOTS[kind]()
-
-
-register("forklift", Forklift)
-register("drone", Drone)
-print(create_robot("drone").speed())
+factory = RobotFactory()
+factory.register("forklift", Forklift)
+factory.register("drone", Drone)
+factory.register("boat", Boat)
+print(factory.create("boat").speed())
 @@ hint
-Store the **class** in the dict, not an instance. `ROBOTS[kind]()` then creates a new robot on every call.
+Keep a dict of `kind -> class` on `self`. Store the **class**, not an instance, so `self.robots[kind]()` creates a new robot on every call.
 @@@
 title: Testable task service
 kind: build
 time: 8 min
 @@ prompt
-`TaskService` creates its own `Database`, so it can't be tested without one.
+`TaskService` saves every task to the production database. You've been asked to unit-test `add()`, but right now every test run would write real data.
 
-- Change `TaskService` to **receive** its database.
-- Write a `FakeDatabase` that stores saved tasks in a `saved` list.
+Change `TaskService` so a test can give it a stand-in database. Then write a `FakeDatabase` that keeps saved tasks in a `saved` list instead.
 @@ starter
 class Database:
     def save(self, task):
-        raise RuntimeError("no real database in tests")
+        print("writing to production:", task)
 
 
 class TaskService:
@@ -635,12 +669,9 @@ class TaskService:
         self.db.save(task)
 
 
-class FakeDatabase:
-    pass
-
-
 fake = FakeDatabase()
-TaskService(fake).add("T1")
+service = TaskService(fake)
+service.add("T1")
 print(fake.saved)   # ['T1']
 @@ tests
 def test_service_saves_to_given_database():
@@ -667,7 +698,7 @@ def test_works_with_any_database():
 @@ solution
 class Database:
     def save(self, task):
-        raise RuntimeError("no real database in tests")
+        print("writing to production:", task)
 
 
 class TaskService:
@@ -687,10 +718,16 @@ class FakeDatabase:
 
 
 fake = FakeDatabase()
-TaskService(fake).add("T1")
+service = TaskService(fake)
+service.add("T1")
 print(fake.saved)
 @@ hint
-`TaskService.__init__(self, db)` stores `self.db = db`. `FakeDatabase` needs its own `saved` list in `__init__` and a `save()` method that appends to it.
+Pass the database into `__init__` instead of creating it there. `FakeDatabase` only needs a `save(task)` method, the same as the real one, plus its own `saved` list.
+@@ followup
+<details><summary>How does production code create a <code>TaskService</code> now?</summary>
+
+It passes the real database in: `TaskService(Database())`. `TaskService` itself never changes; only the caller decides which database it gets.
+</details>
 @@@
 title: Retry decorator
 kind: build
@@ -805,67 +842,108 @@ def retry(times):
 @@@
 title: Task notifications
 kind: build
-time: 8 min
+time: 10 min
 @@ prompt
-Build a `TaskManager` that notifies listeners when a task is completed:
+When a task is completed, `TaskManager` emails the team and updates the dashboard. Now metrics needs to know as well, and more listeners will follow.
 
-- `subscribe(listener)`: add a function to call.
-- `unsubscribe(listener)`: remove it.
-- `complete(task)`: call every listener with `task`, in the order they subscribed.
+Refactor `TaskManager` so it **never needs editing** for a new listener: listeners call `subscribe(observer)`, and `complete(task)` calls `update(task)` on each one, in order. Then add a `Metrics` observer whose `count` tracks completed tasks.
 @@ starter
+class Email:
+    def update(self, task):
+        print("email:", task)
+
+
+class Dashboard:
+    def update(self, task):
+        print("dashboard:", task)
+
+
 class TaskManager:
-    pass
+    def __init__(self):
+        self.email = Email()
+        self.dashboard = Dashboard()
+
+    def complete(self, task):
+        self.email.update(task)
+        self.dashboard.update(task)
 
 
 manager = TaskManager()
-manager.subscribe(lambda task: print("email:", task))
-manager.subscribe(lambda task: print("dashboard:", task))
-manager.complete("T1")   # email: T1, then dashboard: T1
+metrics = Metrics()
+manager.subscribe(Email())
+manager.subscribe(metrics)
+manager.complete("T1")   # email: T1
+print(metrics.count)     # 1
 @@ tests
-def test_listeners_called_in_order():
+class Recorder:
+    def __init__(self, name, seen):
+        self.name = name
+        self.seen = seen
+
+    def update(self, task):
+        self.seen.append((self.name, task))
+
+def test_observers_notified_in_order():
     manager, seen = TaskManager(), []
-    manager.subscribe(lambda t: seen.append(("a", t)))
-    manager.subscribe(lambda t: seen.append(("b", t)))
+    manager.subscribe(Recorder("a", seen))
+    manager.subscribe(Recorder("b", seen))
     manager.complete("T1")
     assert seen == [("a", "T1"), ("b", "T1")]
 
-def test_unsubscribe():
-    manager, seen = TaskManager(), []
-    manager.subscribe(seen.append)
-    manager.unsubscribe(seen.append)
+def test_metrics_counts_completed_tasks():
+    manager, metrics = TaskManager(), Metrics()
+    manager.subscribe(metrics)
     manager.complete("T1")
-    assert seen == []
+    manager.complete("T2")
+    assert metrics.count == 2
 
-def test_no_listeners_is_fine():
+def test_no_observers_is_fine():
     TaskManager().complete("T1")
 
 def test_managers_are_independent():
     a, b, seen = TaskManager(), TaskManager(), []
-    a.subscribe(seen.append)
+    a.subscribe(Recorder("a", seen))
     b.complete("T1")
     assert seen == []
 @@ solution
+class Email:
+    def update(self, task):
+        print("email:", task)
+
+
+class Dashboard:
+    def update(self, task):
+        print("dashboard:", task)
+
+
+class Metrics:
+    def __init__(self):
+        self.count = 0
+
+    def update(self, task):
+        self.count += 1
+
+
 class TaskManager:
     def __init__(self):
-        self.listeners = []
+        self.observers = []
 
-    def subscribe(self, listener):
-        self.listeners.append(listener)
-
-    def unsubscribe(self, listener):
-        self.listeners.remove(listener)
+    def subscribe(self, observer):
+        self.observers.append(observer)
 
     def complete(self, task):
-        for listener in self.listeners:
-            listener(task)
+        for observer in self.observers:
+            observer.update(task)
 
 
 manager = TaskManager()
-manager.subscribe(lambda task: print("email:", task))
-manager.subscribe(lambda task: print("dashboard:", task))
+metrics = Metrics()
+manager.subscribe(Email())
+manager.subscribe(metrics)
 manager.complete("T1")
+print(metrics.count)
 @@ hint
-Keep a list of listeners on `self`, created in `__init__`. `complete()` loops over it and calls each one.
+Replace the hard-coded `email` and `dashboard` with a list of observers created in `__init__`. `complete()` loops over it and calls `observer.update(task)`.
 @@@
 title: Vendor robot adapter
 kind: build

@@ -16,9 +16,8 @@ Fill in these two classes in `models.py`.
 
 Then start `TaskManager` in `manager.py`. It keeps track of robots and tasks with `add_robot`, `add_task` and `get_robot`, which returns `None` for an unknown id.
 @@ hint
-- `@dataclass` writes `__init__` and a readable `print()` for you. Give `task` a default of `None`.
-- Keep robots in a dict keyed by id. `dict.get` returns `None` for a missing key.
-- Tasks go out oldest first, so keep them in a FIFO queue: a `deque` from `collections`.
+- Use `@dataclass` for both classes, and give `task` a default of `None`.
+- Keep robots in a dict by id, and tasks in a `deque` (a FIFO queue).
 @@ solution
 # --- models
 from dataclasses import dataclass
@@ -80,9 +79,8 @@ manager.add_task(Task("T2", 9, (8, 8)))
 print(manager.assign_next())    # ('R1', 'T1')
 print(manager.assign_next())    # ('R2', 'T2')
 @@ hint
-- A robot is idle when its `task` is `None`.
-- `popleft()` takes the oldest task off the `deque`.
-- Check there's a task **and** an idle robot before taking the task off the queue.
+- Check there's a task **and** an idle robot before taking a task off the queue.
+- Set the robot's `task` so it's marked as busy.
 @@ solution
 # --- models
 from dataclasses import dataclass
@@ -155,8 +153,8 @@ manager.add_task(Task("T2", 9, (8, 8)))
 print(manager.assign_next())    # ('R1', 'T2')
 print(manager.assign_next())    # ('R2', 'T1')
 @@ hint
-- Replace the `deque` with a heap (`heapq`). It pops the smallest item first, so store the priority as a negative number.
-- Push a tuple with a counter from `itertools.count()` after the priority. When priorities tie, the counter keeps the order they were added.
+- Use a heap. It pops the smallest item first, so push `-priority`.
+- Add a counter after the priority so equal priorities keep their order.
 @@ solution
 # --- models
 from dataclasses import dataclass
@@ -231,7 +229,8 @@ manager.add_task(Task("T2", 9, (8, 8)))
 print(manager.assign_next())    # ('R2', 'T2')
 print(manager.assign_next())    # ('R1', 'T1')
 @@ hint
-`math.dist(a, b)` gives the distance between two points. `min()` with a `key` picks the closest robot.
+- Get the task first, since you need its location to choose a robot.
+- `math.dist(a, b)` gives the distance between two points.
 @@ solution
 # --- models
 from dataclasses import dataclass
@@ -309,7 +308,8 @@ manager.add_task(Task("T2", 9, (8, 8)))
 print(manager.assign_next())    # ('R2', 'T2')
 print(manager.assign_next())    # ('R1', 'T1')
 @@ hint
-This is the Strategy pattern from Day 3. `assign_next()` calls `self.rule.pick(idle_robots, task)` and no longer knows how the robot is chosen.
+- This is the Strategy pattern from Day 3.
+- `assign_next()` passes the idle robots and the task to the rule, and uses the robot it returns.
 @@ solution
 # --- models
 from dataclasses import dataclass
@@ -408,7 +408,7 @@ manager.complete("R2")              # done: T2
 robot = manager.get_robot("R2")
 print(robot.pos, robot.task)        # (8, 8) None
 @@ hint
-- `complete()` only has the task's id, so keep tasks in a dict by id too.
+- `complete()` only has the task's id, so also keep tasks in a dict by id.
 - This is the Observer pattern from Day 3: keep a list of observers and loop over it.
 @@ starter
 # --- models

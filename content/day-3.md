@@ -6,7 +6,7 @@ Interviewers rarely name a pattern. They ask how you'd make code extensible or t
 
 | Pattern | Use for | Syntax |
 |---|---|---|
-| Strategy | Swap behaviour without `if/elif` | `travel_time(10, fly)` |
+| Strategy | Swap behaviour without `if/elif` | `travel_time(10, Fly())` |
 | Factory | One place creates objects | `factory.create("drone")` |
 | Dependency injection | Pass dependencies in | `TaskService(Database())` |
 | Decorator | Add behaviour around a function | `@log` |
@@ -37,19 +37,23 @@ print(travel_time(10, "fly"))   # 2.0
 #### With Strategy
 
 ```python
-def walk(distance):
-    return distance / 1
+class Walk:
+    def time(self, distance):
+        return distance / 1
 
-def fly(distance):
-    return distance / 5
+class Fly:
+    def time(self, distance):
+        return distance / 5
 
 def travel_time(distance, mode):
-    return mode(distance)
+    return mode.time(distance)
 
-print(travel_time(10, fly))   # 2.0
+print(travel_time(10, Fly()))   # 2.0
 ```
 
-A new mode is a new function. `travel_time()` never changes.
+A new mode is a new class. `travel_time()` never changes.
+
+In Python, you can also pass plain functions instead of classes.
 
 ---
 
@@ -207,7 +211,7 @@ def update_dashboard(task):
 class TaskManager:
     def complete(self, task):
         send_email(task)
-        update_dashboard(task)   # every new listener means editing this
+        update_dashboard(task)   # every new observer means editing this
 
 TaskManager().complete("T1")   # email: T1, then dashboard: T1
 ```
@@ -323,7 +327,7 @@ An easier way in Python: create `config = Config()` once in `config.py`, and imp
 ```quiz
 ? `travel_time()` has an `if mode == ...` branch, and every new movement mode means editing it. What's the cleanest fix?
 - Add another `elif` for each mode
-* Pass the mode in as a function: `travel_time(10, fly)`
+* Pass the mode in: `travel_time(10, Fly())`
 - Make `travel_time()` a `@staticmethod`
 - Store the modes in a list
 > That's Strategy: a new mode is a new function, and `travel_time()` never changes.
@@ -437,13 +441,6 @@ print(b.debug)
 - `AttributeError`
 - `None`
 > `a` and `b` are the same object, so a change through one is visible through the other.
-
-? What's the main criticism of the Singleton pattern?
-- It uses too much memory
-* It's hidden global state, which makes testing harder
-- It can't be written in Python
-- It prevents inheritance
-> Prefer creating one instance and passing it where needed (dependency injection).
 ```
 
 ```drill

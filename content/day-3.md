@@ -325,21 +325,44 @@ An easier way in Python: create `config = Config()` once in `config.py`, and imp
 ## Exercises
 
 ```quiz
-? `travel_time()` has an `if mode == ...` branch, and every new movement mode means editing it. What's the cleanest fix?
-- Add another `elif` for each mode
-* Pass the mode in: `travel_time(10, Fly())`
-- Make `travel_time()` a `@staticmethod`
-- Store the modes in a list
-> That's Strategy: a new mode is a new function, and `travel_time()` never changes.
+? How would you make `travel_time()` easy to extend with new modes?
+~~~
+def travel_time(distance, mode):
+    if mode == "walk":
+        return distance / 1
+    elif mode == "fly":
+        return distance / 5
+~~~
+- I'd replace the `if/elif` with a `match` statement
+- I'd use the Factory pattern to create each mode by name
+* I'd use the Strategy pattern: give each mode its own class or function, and pass it in
+- I'd use the Singleton pattern so there's one shared travel calculator
+> Strategy: a new mode is a new class or function, and `travel_time()` never changes. A `match` statement still has to be edited for every new mode, and a Factory only creates objects; it doesn't choose the behaviour.
 
-? What's the difference between Factory and Strategy?
+? What happens when this code runs?
+~~~
+def fly(distance):
+    return distance / 5
+
+def travel_time(distance, mode):
+    return mode(distance)
+
+print(travel_time(10, fly()))
+~~~
+- It prints `2.0`
+- It prints `None`
+* It fails: `fly()` is called with no distance
+- It fails: `travel_time()` gets too many arguments
+> `fly()` calls the function straight away, with no distance. Pass the function itself: `travel_time(10, fly)`.
+
+? What is the difference between Factory and Strategy?
 * Factory chooses which object to create; Strategy chooses which behaviour to run
 - Factory uses classes; Strategy uses functions
 - Strategy needs inheritance; Factory doesn't
 - They're the same pattern with different names
 > They're often combined: a factory turns a config string like `"nearest"` into a strategy.
 
-? What is printed?
+? What does this code print?
 ~~~
 class Drone:
     pass
@@ -359,14 +382,22 @@ print(a is b)
 - `TypeError`
 > The dict stores one `Drone` object, so every call returns the same robot. Store the class (`Drone`) and call it: `ROBOTS[kind]()`.
 
-? `TaskService` creates `Database()` inside `__init__`, so every test hits the real database. What fixes it?
-- Make `Database` a singleton
-* Pass the database into `__init__`, so tests can pass a fake
-- Add a `@log` decorator to `TaskService`
-- Subscribe `TaskService` to the database
-> That's dependency injection: the class uses whatever it's given.
+? How would you make `TaskService` easy to test without a real database?
+~~~
+class TaskService:
+    def __init__(self):
+        self.db = Database()
 
-? What is printed?
+    def add(self, task):
+        self.db.save(task)
+~~~
+- I'd use the Singleton pattern so there's only one `Database`
+- I'd use the Factory pattern to create the `Database` inside `TaskService`
+* I'd use dependency injection: pass the database into `__init__`, so tests can pass a fake
+- I'd use a decorator to log every call to `save()`
+> With `TaskService(db)`, production passes the real database and tests pass a fake. A singleton or a factory still creates the real database inside.
+
+? With this decorator, `move()` returns `None` instead of `"moved"`. Why?
 ~~~
 def log(func):
     def wrapper(*args, **kwargs):
@@ -377,42 +408,32 @@ def log(func):
 @log
 def move():
     return "moved"
-
-print(move())
 ~~~
-- `log`, then `moved`
-* `log`, then `None`
-- `moved`
-- `TypeError`
-> `wrapper` calls `func` but doesn't return its result, so the result is lost. Write `return func(*args, **kwargs)`.
+- `print("log")` replaces the return value
+* `move` is now `wrapper`, and `wrapper` never returns `func`'s result
+- Decorators always return `None`
+- `*args, **kwargs` drops the return value
+> Calling `move()` runs `wrapper()`. Write `return func(*args, **kwargs)` to pass the result back.
 
-? `log` doesn't use `functools.wraps`. What is printed?
-~~~
-@log
-def move():
-    return "moved"
-
-print(move.__name__)
-~~~
-- `move`
-* `wrapper`
-- `log`
-- `AttributeError`
-> `move` is now the `wrapper` function. `@functools.wraps(func)` copies the original name back.
-
-? `@log` above `def move():` is the same as:
+? Which line is equivalent to placing `@log` above `def move():`?
 - `log = move(log)`
 * `move = log(move)`
 - `move = log()`
 - `log(move())`
 > The decorator receives the function and returns a replacement for it.
 
-? What happens?
+? Email, the dashboard and metrics must react when a task completes, and you'll add more later. How would you design `TaskManager`?
+- I'd call each one directly in `complete()`
+* I'd use the Observer pattern: each one subscribes, and `complete()` notifies all of them
+- I'd use the Strategy pattern and pass one of them in
+- I'd use a Singleton so they share one `TaskManager`
+> With Observer, a new listener is one `subscribe()` call, and `TaskManager` never changes. Calling each one directly means editing `complete()` every time.
+
+? `TaskManager` stores functions and calls each one with the task. What happens when this code runs?
 ~~~
 def email(task):
     print("email:", task)
 
-manager = TaskManager()
 manager.subscribe(email("T1"))
 manager.complete("T2")
 ~~~
@@ -422,14 +443,14 @@ manager.complete("T2")
 - `email: T1`, then `email: T2`
 > `email("T1")` runs straight away and returns `None`, so `None` is subscribed. Pass the function itself: `subscribe(email)`.
 
-? Your code calls `notifier.send(message)`, but a new SMS library only has `sms(number, text)`. Best fit?
+? Your code calls `notifier.send(message)`, but a new SMS library only provides `sms(number, text)`. Which pattern fits best?
 - Strategy
 - Factory
 * Adapter
 - Decorator
 > An adapter wraps the library and translates `send()` into `sms()`, so your code doesn't change.
 
-? `Config` is a singleton using `__new__`. What is printed?
+? `Config` is a singleton implemented with `__new__`. What does this code print?
 ~~~
 a = Config()
 b = Config()

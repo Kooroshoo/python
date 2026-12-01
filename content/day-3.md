@@ -11,7 +11,7 @@ Interviewers rarely name a pattern. They ask how you'd make code extensible or t
 | Dependency injection | Pass dependencies in | `TaskService(Database())` |
 | Decorator | Add behaviour around a function | `@log` |
 | Observer | Notify subscribers | `manager.subscribe(Email())` |
-| Adapter | Make an interface fit | `RobotAdapter(VendorRobot())` |
+| Adapter | Make an interface fit | `RobotAdapter(ThirdPartyRobot())` |
 | Singleton | One shared instance | `__new__` returns `_instance` |
 
 **Not needed:** Command, Facade, Builder and the full State pattern.
@@ -257,18 +257,18 @@ An adapter wraps a class so its methods match the ones your code calls.
 #### Without an adapter
 
 ```python
-class VendorRobot:
+class ThirdPartyRobot:
     def drive(self):
         return "moving"
 
-robot = VendorRobot()
+robot = ThirdPartyRobot()
 # robot.move()   # AttributeError: your code calls move(), but it only has drive()
 ```
 
 #### With an adapter
 
 ```python
-class VendorRobot:
+class ThirdPartyRobot:
     def drive(self):
         return "moving"
 
@@ -279,7 +279,7 @@ class RobotAdapter:
     def move(self):
         return self.robot.drive()
 
-robot = RobotAdapter(VendorRobot())
+robot = RobotAdapter(ThirdPartyRobot())
 print(robot.move())   # moving
 ```
 
@@ -909,70 +909,55 @@ manager.complete("T1")
 @@ hint
 Replace the hard-coded `email` and `dashboard` with a list of observers created in `__init__`. `complete()` loops over it and calls `observer.update(task)`.
 @@@
-title: Vendor robot adapter
+title: Third-party robot adapter
 kind: build
 time: 6 min
 @@ prompt
-Your code calls `robot.move(meters)` and reads `robot.battery`. A vendor's robot only has `move_cm(cm)` and `get_charge()`. Write `VendorAdapter` so the vendor robot fits your code.
-@@ starter
-class VendorRobot:
-    def __init__(self):
-        self.charge = 90
+Your code moves every robot with `robot.move(meters)`. A third-party robot only has `move_cm(cm)`, and you can't change its code.
 
+Write a `RobotAdapter` so the third-party robot works with `robot.move(meters)`.
+@@ starter
+class ThirdPartyRobot:
     def move_cm(self, cm):
         return f"moved {cm} cm"
 
-    def get_charge(self):
-        return self.charge
 
-
-class VendorAdapter:
+class RobotAdapter:
     pass
 
 
-robot = VendorAdapter(VendorRobot())
+robot = RobotAdapter(ThirdPartyRobot())
 print(robot.move(2))   # moved 200 cm
-print(robot.battery)   # 90
 @@ tests
-def test_move_converts_meters():
-    assert VendorAdapter(VendorRobot()).move(2) == "moved 200 cm"
+def test_move_converts_meters_to_cm():
+    assert RobotAdapter(ThirdPartyRobot()).move(2) == "moved 200 cm"
 
-def test_battery_reads_vendor_charge():
-    vendor = VendorRobot()
-    vendor.charge = 40
-    assert VendorAdapter(vendor).battery == 40
-
-def test_works_in_your_code():
-    def go(robot):
+def test_works_where_your_code_expects_a_robot():
+    def deliver(robot):
         return robot.move(1)
-    assert go(VendorAdapter(VendorRobot())) == "moved 100 cm"
-@@ solution
-class VendorRobot:
-    def __init__(self):
-        self.charge = 90
+    assert deliver(RobotAdapter(ThirdPartyRobot())) == "moved 100 cm"
 
+def test_wraps_the_robot_it_is_given():
+    class OtherRobot:
+        def move_cm(self, cm):
+            return f"rolled {cm} cm"
+    assert RobotAdapter(OtherRobot()).move(3) == "rolled 300 cm"
+@@ solution
+class ThirdPartyRobot:
     def move_cm(self, cm):
         return f"moved {cm} cm"
 
-    def get_charge(self):
-        return self.charge
 
-
-class VendorAdapter:
+class RobotAdapter:
     def __init__(self, robot):
         self.robot = robot
 
     def move(self, meters):
         return self.robot.move_cm(meters * 100)
 
-    @property
-    def battery(self):
-        return self.robot.get_charge()
 
-
-robot = VendorAdapter(VendorRobot())
+robot = RobotAdapter(ThirdPartyRobot())
 print(robot.move(2))
-print(robot.battery)
 @@ hint
-Store the vendor robot in `__init__`. `move()` converts meters to centimetres, and a `battery` property calls `get_charge()`.
+Store the third-party robot in `__init__`. `move(meters)` calls `self.robot.move_cm(meters * 100)`.
 ```

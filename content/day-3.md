@@ -443,11 +443,11 @@ manager.complete("T2")
 - `email: T1`, then `email: T2`
 > `email("T1")` runs straight away and returns `None`, so `None` is subscribed. Pass the function itself: `subscribe(email)`.
 
-? Your code calls `notifier.send(message)`, but a new SMS library only provides `sms(number, text)`. Which pattern fits best?
-- Strategy
-- Factory
-* Adapter
-- Decorator
+? Your code calls `notifier.send(message)`, but a new SMS library only provides `sms(number, text)`. How would you connect them?
+- I'd use the Strategy pattern and pass the SMS library in
+- I'd use the Factory pattern to create the SMS library
+* I'd use the Adapter pattern: wrap the library so `send()` calls `sms()`
+- I'd use a decorator to log every message
 > An adapter wraps the library and translates `send()` into `sms()`, so your code doesn't change.
 
 ? `Config` is a singleton implemented with `__new__`. What does this code print?

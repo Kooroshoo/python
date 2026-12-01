@@ -8,7 +8,7 @@ const PAGES = [
     { slug: 'day-2', file: 'content/day-2.md', day: 2, nav: 'Object-oriented programming', time: '~2 h', blurb: 'Classes, encapsulation, inheritance, abstraction, polymorphism, composition, dunder methods.' },
     { slug: 'day-3', file: 'content/day-3.md', day: 3, nav: 'Design patterns', time: '~2 h', blurb: 'Strategy, Factory, Dependency injection, Decorator, Observer, Adapter, Singleton.' },
     { slug: 'day-4', file: 'content/day-4.md', day: 4, nav: 'Build a system', time: '~1 h', blurb: 'Build a warehouse task manager.' },
-    { slug: 'day-5', file: 'content/day-5.md', day: 5, nav: 'Debugging', time: '~2.5 h', blurb: 'The 15 bugs interviewers plant, and a repeatable review process.' },
+    { slug: 'day-5', file: 'content/day-5.md', day: 5, nav: 'Debugging', time: '~2 h', blurb: 'The bugs interviewers plant most often, and how to fix them.' },
     { slug: 'day-6', file: 'content/day-6.md', day: 6, nav: 'Pythonic code & testing', time: '~2.5 h', blurb: 'Comprehensions, generators, context managers, exceptions, pytest, quick-fire Qs.' },
     { slug: 'day-7', file: 'content/day-7.md', day: 7, nav: 'Mock interview', time: '5×60 min', blurb: 'Timed, realistic sessions: read, prioritise, fix, test, summarise.' },
     { slug: 'cheatsheet', file: 'content/cheatsheet.md', nav: 'Python cheat sheet', ref: true },

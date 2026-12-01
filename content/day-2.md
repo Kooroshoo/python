@@ -134,14 +134,14 @@ from abc import ABC, abstractmethod
 class Robot(ABC):
     @abstractmethod
     def speed(self):
-        ...
+        pass
 
 class Forklift(Robot):
     def speed(self):
         return 1.5
 
 print(Forklift().speed())   # 1.5
-Robot()                     # TypeError: Can't instantiate abstract class Robot
+# Robot()                   # TypeError: can't instantiate abstract class
 ```
 
 You can't create a `Robot` directly, and a subclass that skips `speed()` fails the same way.
@@ -150,27 +150,28 @@ You can't create a `Robot` directly, and a subclass that skips `speed()` fails t
 
 ### Polymorphism: same call, different behaviour
 
-Different classes answer the same method call in their own way.
+Polymorphism lets you call the same method on different objects, and each one runs its own version.
 
-#### Using duck typing
+#### Using subclasses
 
 ```python
-class Forklift:
+class Robot:
+    def speed(self):
+        return 1.0
+
+class Forklift(Robot):
     def speed(self):
         return 1.5
 
-class Drone:
+class Drone(Robot):
     def speed(self):
         return 5.0
 
-def travel_time(robot, distance):
-    return distance / robot.speed()
-
-print(travel_time(Forklift(), 30))   # 20.0
-print(travel_time(Drone(), 30))      # 6.0
+for robot in [Forklift(), Drone()]:
+    print(robot.speed())   # 1.5, then 5.0
 ```
 
-`travel_time()` works with any object that has `speed()`, with no `if robot_type == ...` checks.
+Each robot runs its own `speed()`, so no type checks are needed.
 
 ---
 
